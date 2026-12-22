@@ -1,0 +1,27 @@
+name: build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: 8.0.x }
+      - name: Zelftest (informatief)
+        continue-on-error: true
+        run: dotnet run --project tests/SelfTest
+      - name: Publish (win-x64, self-contained, single-file)
+        run: dotnet publish AirMeta.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish
+      - uses: actions/upload-artifact@v4
+        with: { name: AirMeta, path: publish/AirMeta.exe }
+      - name: GitHub Release (alleen bij tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env: { GH_TOKEN: '${{ secrets.GITHUB_TOKEN }}' }
+        run: gh release create "$GITHUB_REF_NAME" publish/AirMeta.exe --title "AirMeta ${GITHUB_REF_NAME#v}" --generate-notes

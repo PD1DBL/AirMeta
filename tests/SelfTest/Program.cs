@@ -1,0 +1,211 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using AirMeta;
+
+int fail = 0;
+void Eq(string name, object? exp, object? act) { if (!Equals(exp, act)) { fail++; Console.WriteLine($"FAIL {name}: verwacht [{exp}] kreeg [{act}]"); } else Console.WriteLine($"ok   {name}"); }
+
+// ---------- RT-compositie ----------
+var s = new AppSettings { Prefix = "GURU852 | ", EndText = "GURU852", FallbackText = "GURU852" };
+Eq("basis", "GURU852 | Daft Punk - One More Time", RtComposer.Compose(s, "Daft Punk", "One More Time", out _));
+Eq("diakrieten", "GURU852 | Beyonce - Halo", RtComposer.Compose(s, "Beyoncé", "Halo", out _));
+Eq("typografie", "GURU852 | A - It's \"x\" - y", RtComposer.Compose(s, "A", "It’s “x” – y", out _));
+Eq("CRLF-injectie", "GURU852 | X - a b", RtComposer.Compose(s, "X", "a\r\nb", out _));
+Eq("CJK", "GURU852 | ? - ?", RtComposer.Compose(s, "東京", "日本", out _));
+var long1 = RtComposer.Compose(s, "Artist With A Very Long Name Indeed", "A Title That Is Also Quite Long To Test Cutting", out var tr);
+Eq("lengte<=64", true, long1.Length <= 64); Eq("trunc-flag", true, tr);
+Eq("template", "DYNRT=hallo", ProtocolFormatter.Render("DYNRT={text}\r\n\r\n", "hallo", "", "", 0)[0]);
+
+// ---------- neutrale standaardwaarden (publieke versie) ----------
+Eq("default-prefix-leeg", "", new AppSettings().Prefix);
+Eq("default-eindtekst-leeg", "", new AppSettings().EndText);
+Eq("default-fallback-leeg", "", new AppSettings().FallbackText);
+Eq("default-host-leeg", "", new OutputProfile().Host);
+
+// ---------- twee regels ----------
+var tl = new AppSettings { Prefix = "GURU852 | ", EndText = "GURU852", FallbackText = "GURU852", TwoLineMode = true, Line1 = "{artist}", Line2 = "{title}" };
+var two = RtComposer.ComposeTwoLines(tl, "Daft Punk", "One More Time", out _);
+Eq("2regels-lengte", 32 + "One More Time".Length, two.Length);
+Eq("2regels-split", "Daft Punk|One More Time", two[..32].TrimEnd() + "|" + two[32..]);
+tl.Line1 = "On air: Muziek"; tl.Line2 = "GURU852";
+Eq("2regels-vast", "On air: Muziek".PadRight(32) + "GURU852", RtComposer.ComposeTwoLines(tl, "x", "y", out _));
+Eq("2regels-slogan", "BOOST".PadRight(32) + "YOUR LIFE!", RtComposer.FormatFixed(tl, "BOOST | YOUR LIFE!"));
+Eq("2regels-lang", true, RtComposer.ComposeTwoLines(new AppSettings { Prefix = "GURU852 | ", EndText = "GURU852", FallbackText = "GURU852", TwoLineMode = true, Line1 = "{artist} - {title}", Line2 = "" }, new string('A', 50), new string('B', 50), out var tr2).Length <= 64 && tr2);
+var ov = new AppSettings { Prefix = "GURU852 | ", EndText = "GURU852", FallbackText = "GURU852", TwoLineMode = true };      // standaard: regel 1 = artiest - titel
+Eq("regel1-compleet-overloop", "Heel Lange Artiestennaam - Ook Een Lange Titel", RtComposer.ComposeTwoLinesWith(ov, "Heel Lange Artiestennaam", "Ook Een Lange Titel", "SLOGAN", out _));
+Eq("regel1-past-met-slogan", "Daft Punk - One More Time".PadRight(32) + "BOOST YOUR LIFE!", RtComposer.ComposeTwoLinesWith(ov, "Daft Punk", "One More Time", "BOOST YOUR LIFE!", out _));
+var tl3 = new AppSettings { Prefix = "GURU852 | ", EndText = "GURU852", FallbackText = "GURU852", TwoLineMode = true, Line1 = "On air: {artist} - {title}", Line2 = "GURU852" };
+var track3 = RtComposer.ComposeTwoLines(tl3, "Daft Punk", "One More", out _);
+var slog3 = RtComposer.FormatFixed(tl3, "On air: {artist} - {title} | BOOST YOUR LIFE!", "Daft Punk", "One More");
+Eq("slogan-regel1-gelijk", track3[..32], slog3[..32]);
+Eq("slogan-regel2-wisselt", "GURU852|BOOST YOUR LIFE!", track3[32..] + "|" + slog3[32..]);
+Eq("1regel-slogan-ongemoeid", "A | B", RtComposer.FormatFixed(new AppSettings { Prefix = "GURU852 | ", EndText = "GURU852", FallbackText = "GURU852" }, "A | B"));
+
+// ---------- simulator ----------
+var sim = new AppSettings { Prefix = "GURU852 | ", EndSwitchSeconds = 10, EndText = "GURU852", RotationEnabled = true, TrackSeconds = 20, SloganSeconds = 6, Slogans = "BOOST YOUR LIFE!\nSTATION", OnPause = PauseBehavior.SendFallbackText, FallbackText = "GURU852 FM" };
+var ss = RtSimulator.Build(sim, "Daft Punk", "One More Time", 60);
+Eq("sim-eerste-track", "GURU852 | Daft Punk - One More Time", ss[0].Text);
+Eq("sim-slogan-op-20s", true, ss.Any(g => g.Kind == SimKind.Slogan && g.Text == "BOOST YOUR LIFE!" && g.Start == 20));
+Eq("sim-slogan-6s", true, ss.First(g => g.Kind == SimKind.Slogan).End - ss.First(g => g.Kind == SimKind.Slogan).Start == 6);
+Eq("sim-einde-eigen-tekst", true, ss.Any(g => g.Kind == SimKind.EndText && g.Text == "GURU852" && g.Start == 50));
+Eq("sim-pauze-fallback", "GURU852 FM", ss[^1].Text);
+Eq("sim-commando", "DYNRT=GURU852 FM", RtSimulator.Commands(ss[^1], null)[0]);
+var s2 = RtSimulator.Build(new AppSettings { Prefix = "GURU852 | ", EndText = "GURU852", FallbackText = "GURU852", TwoLineMode = true, RotationEnabled = true, SloganSeconds = 99, TwoLineSeconds = 5, Slogans = "STATION\nBOOST", EndSwitchSeconds = 0, OnPause = PauseBehavior.DoNothing }, "Daft Punk", "One More Time", 20);
+Eq("sim-2regels", "Daft Punk - One More Time|STATION", s2[0].Text[..32].TrimEnd() + "|" + s2[0].Text[32..]);
+Eq("sim-2regels-wissel", "BOOST", s2[1].Text[32..]);
+Eq("sim-geen-commando-bij-niets", 0, RtSimulator.Commands(s2[^1], null).Count);
+Eq("sim-nieuwe-track-vertraging", SimKind.EndText, RtSimulator.Build(new AppSettings { Prefix = "GURU852 | ", FallbackText = "GURU852", NewTrackDelaySeconds = 3, EndText = "X", EndSwitchSeconds = 0 }, "A", "B", 100)[0].Kind);
+
+// ---------- bronformaten ----------
+var pp = NowPlayingParser.Parse("Daft Punk - One More Time\r\nvolgende regel");
+Eq("parse-tekst", "Daft Punk|One More Time", pp?.Artist + "|" + pp?.Title);
+pp = NowPlayingParser.Parse("Artiest|Titel"); Eq("parse-pipe", "Artiest|Titel", pp?.Artist + "|" + pp?.Title);
+pp = NowPlayingParser.Parse("Alleen titel"); Eq("parse-titel", "|Alleen titel", pp?.Artist + "|" + pp?.Title);
+pp = NowPlayingParser.Parse("{\"Artist\":\"A\",\"Title\":\"B\",\"duration\":200}"); Eq("parse-json", "A|B|200000", pp?.Artist + "|" + pp?.Title + "|" + pp?.DurationMs);
+pp = NowPlayingParser.Parse("{\"text\":\"X - Y\"}"); Eq("parse-json-text", "X|Y", pp?.Artist + "|" + pp?.Title);
+pp = NowPlayingParser.Parse("<?xml version=\"1.0\"?><np><item><artist>Foo</artist><title>Bar</title></item></np>"); Eq("parse-xml", "Foo|Bar", pp?.Artist + "|" + pp?.Title);
+Eq("parse-leeg", true, NowPlayingParser.Parse("  \r\n") is null);
+Eq("parse-zelfde-id", NowPlayingParser.Parse("A - B")?.TrackId, NowPlayingParser.Parse("A - B")?.TrackId);
+
+// ---------- migratie oude (vlakke) instellingen ----------
+var legacy = System.Text.Json.JsonSerializer.Deserialize<AppSettings>("{\"EncoderIp\":\"1.2.3.4\",\"PortAs\":7000,\"CommandTemplate\":\"X={text}\",\"ProtocolVerified\":true}")!;
+typeof(AppSettings).GetMethod("MigrateLegacy", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(legacy, null);
+Eq("migratie", "1.2.3.4:7000|X={text}|True", legacy.Outputs[0].Host + ":" + legacy.Outputs[0].Port + "|" + legacy.Outputs[0].CommandTemplate + "|" + legacy.Outputs[0].ProtocolVerified);
+
+// ---------- TCP-kanaal ----------
+var lst = new TcpListener(IPAddress.Loopback, 0); lst.Start(); int port = ((IPEndPoint)lst.LocalEndpoint).Port;
+var got = new List<string>();
+_ = Task.Run(async () => { while (true) { var c = await lst.AcceptTcpClientAsync(); _ = Task.Run(async () => { var ns = c.GetStream(); var b = new byte[256]; int n; while ((n = await ns.ReadAsync(b)) > 0) { lock (got) got.Add(Encoding.ASCII.GetString(b, 0, n)); await ns.WriteAsync(Encoding.ASCII.GetBytes("OK\r\n")); } }); } });
+using var cl = new TcpChannel();
+var r = await cl.SendAsync("127.0.0.1", port, new[] { "DYNRT=hi" }, "\r\n", 300, CancellationToken.None);
+Eq("ack", "OK", r[0]); Eq("tx", "DYNRT=hi\r\n", got[0]); Eq("state", ConnState.Connected, cl.State);
+lst.Stop(); cl.Disconnect();
+lst = new TcpListener(IPAddress.Loopback, port); lst.Start();
+_ = Task.Run(async () => { var c = await lst.AcceptTcpClientAsync(); var ns = c.GetStream(); var b = new byte[256]; int n = await ns.ReadAsync(b); await ns.WriteAsync(Encoding.ASCII.GetBytes("OK\r\n")); });
+r = await cl.SendAsync("127.0.0.1", port, new[] { "DYNRT=again" }, "\r\n", 300, CancellationToken.None);
+Eq("reconnect", "OK", r[0]);
+lst.Stop(); cl.Disconnect();
+try { await cl.SendAsync("127.0.0.1", port, new[] { "x" }, "\r\n", 100, CancellationToken.None); Eq("onbereikbaar", "exception", "geen"); }
+catch (IOException) { Eq("onbereikbaar", 1, 1); }
+
+// ---------- UDP-kanaal ----------
+using var us = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)); int uport = ((IPEndPoint)us.Client.LocalEndPoint!).Port;
+var uTask = us.ReceiveAsync();
+using var uc = new UdpChannel();
+await uc.SendAsync("127.0.0.1", uport, new[] { "ASCII=hoi" }, "\n", 0, CancellationToken.None);
+Eq("udp", "ASCII=hoi\n", Encoding.ASCII.GetString((await uTask).Buffer));
+
+// ---------- engine: meerdere uitgangen, rotatie, einde, pauze (echte TCP-opvang) ----------
+(int Port, List<string> Lines) Capture()
+{
+    var l = new TcpListener(IPAddress.Loopback, 0); l.Start();
+    var lines = new List<string>();
+    _ = Task.Run(async () =>
+    {
+        while (true)
+        {
+            var c = await l.AcceptTcpClientAsync();
+            _ = Task.Run(async () =>
+            {
+                var ns = c.GetStream(); var buf = new byte[1024]; var pend = new StringBuilder(); int n;
+                while ((n = await ns.ReadAsync(buf)) > 0)
+                {
+                    pend.Append(Encoding.ASCII.GetString(buf, 0, n));
+                    var all = pend.ToString(); int i;
+                    while ((i = all.IndexOf("\r\n", StringComparison.Ordinal)) >= 0) { lock (lines) lines.Add(all[..i]); all = all[(i + 2)..]; }
+                    pend.Clear().Append(all);
+                    await ns.WriteAsync(Encoding.ASCII.GetBytes("OK\r\n"));
+                }
+            });
+        }
+    });
+    return (((IPEndPoint)l.LocalEndpoint).Port, lines);
+}
+List<string> Snap(List<string> l) { lock (l) return l.ToList(); }
+
+var capA = Capture(); var capB = Capture(); var capOff = Capture();
+var rs = new AppSettings { Prefix = "GURU852 | ", EndText = "GURU852", FallbackText = "GURU852", EndSwitchSeconds = 0, RotationEnabled = true, TrackSeconds = 5, SloganSeconds = 5, Slogans = "SLOGAN EEN\nSLOGAN TWEE" };
+rs.Outputs.Add(new OutputProfile { Name = "A", Host = "127.0.0.1", Port = capA.Port, ProtocolVerified = true });
+rs.Outputs.Add(new OutputProfile { Name = "B", Host = "127.0.0.1", Port = capB.Port, ProtocolVerified = true, CommandTemplate = "ARTIST={artist}\nTITLE={title}" });
+rs.Outputs.Add(new OutputProfile { Name = "UIT", Enabled = false, Host = "127.0.0.1", Port = capOff.Port, ProtocolVerified = true });
+rs.Outputs.Add(new OutputProfile { Name = "ONBEVESTIGD", Host = "127.0.0.1", Port = capOff.Port, ProtocolVerified = false });
+using var sp = new SpotifyService(rs);
+using var eng = new BridgeEngine(rs, sp);
+using var cts = new CancellationTokenSource();
+var loop = eng.RotationLoopAsync(cts.Token);
+await eng.HandlePlaybackAsync(NowPlayingParser.Create("Daft Punk", "One More Time", 200000), cts.Token);
+await Task.Delay(300);
+Eq("multi-A", true, Snap(capA.Lines).Contains("DYNRT=GURU852 | Daft Punk - One More Time"));
+Eq("multi-B", "ARTIST=Daft Punk|TITLE=One More Time", string.Join("|", Snap(capB.Lines)));
+Eq("uitgeschakeld+onbevestigd", 0, Snap(capOff.Lines).Count);
+await Task.Delay(11500);   // 5 s track, 5 s slogan1, dan weer track
+var a1 = Snap(capA.Lines);
+Eq("rot-slogan1", true, a1.Contains("DYNRT=SLOGAN EEN"));
+Eq("rot-terug", "DYNRT=GURU852 | Daft Punk - One More Time", a1.LastOrDefault());
+await eng.HandlePlaybackAsync(NowPlayingParser.Create("A", "B", 100000), cts.Token);
+Eq("trackwissel", "DYNRT=GURU852 | A - B", Snap(capA.Lines).Last());
+rs.OnPause = PauseBehavior.SendFallbackText; rs.FallbackText = "GURU852";
+await eng.HandlePlaybackAsync(null, cts.Token);
+Eq("leeg-fallback", "DYNRT=GURU852", Snap(capA.Lines).Last());
+cts.Cancel(); try { await loop; } catch { }
+
+// twee regels + rotatie: regel 1 blijft de track, regel 2 wisselt tussen de slogans
+var capT = Capture();
+var ts = new AppSettings { Prefix = "GURU852 | ", EndText = "GURU852", FallbackText = "GURU852", TwoLineMode = true, EndSwitchSeconds = 0, RotationEnabled = true, SloganSeconds = 99, TwoLineSeconds = 5, Slogans = "STATION\nBOOST YOUR LIFE!" };
+ts.Outputs.Add(new OutputProfile { Name = "A", Host = "127.0.0.1", Port = capT.Port, ProtocolVerified = true });
+using var eng3 = new BridgeEngine(ts, sp);
+using var cts3 = new CancellationTokenSource();
+var loop3 = eng3.RotationLoopAsync(cts3.Token);
+await eng3.HandlePlaybackAsync(NowPlayingParser.Create("Daft Punk", "One More Time", 200000), cts3.Token);
+await Task.Delay(300);
+await Task.Delay(5700);
+var tl2 = Snap(capT.Lines);
+string L1(string l) => l.Substring("DYNRT=".Length, 32).TrimEnd(); string L2(string l) => l.Substring("DYNRT=".Length + 32);
+Eq("2r-rot-eerste", "Daft Punk - One More Time|STATION", L1(tl2[0]) + "|" + L2(tl2[0]));
+Eq("2r-rot-tweede", "Daft Punk - One More Time|BOOST YOUR LIFE!", L1(tl2.Last()) + "|" + L2(tl2.Last()));
+cts3.Cancel(); try { await loop3; } catch { }
+
+// einde van de plaat: 14 s, 5 s voor einde eigen tekst, nieuwe track pas na 3 s
+var capE = Capture();
+var es = new AppSettings { Prefix = "GURU852 | ", FallbackText = "GURU852", EndSwitchSeconds = 5, EndText = "EIGEN TEKST", NewTrackDelaySeconds = 3 };
+es.Outputs.Add(new OutputProfile { Name = "A", Host = "127.0.0.1", Port = capE.Port, ProtocolVerified = true });
+using var eng2 = new BridgeEngine(es, sp);
+using var cts2 = new CancellationTokenSource();
+var loop2 = eng2.RotationLoopAsync(cts2.Token);
+await eng2.HandlePlaybackAsync(new PlaybackInfo { IsPlaying = true, TrackId = "e1", Artist = "X", Title = "Y", DurationMs = 14000, ProgressMs = 4000, ItemType = "track" }, cts2.Token);
+await Task.Delay(1500);
+Eq("end-1 track", "DYNRT=GURU852 | X - Y", Snap(capE.Lines).Last());
+await Task.Delay(4000);
+Eq("end-2 eindtekst", "DYNRT=EIGEN TEKST", Snap(capE.Lines).Last());
+await eng2.HandlePlaybackAsync(new PlaybackInfo { IsPlaying = true, TrackId = "e2", Artist = "N", Title = "M", DurationMs = 200000, ProgressMs = 500, ItemType = "track" }, cts2.Token);
+Eq("end-3 hold", "DYNRT=EIGEN TEKST", Snap(capE.Lines).Last());
+await Task.Delay(3000);
+Eq("end-4 nieuwe track", "DYNRT=GURU852 | N - M", Snap(capE.Lines).Last());
+cts2.Cancel(); try { await loop2; } catch { }
+
+// ---------- bronnen: bestand en HTTP ----------
+var upd = new List<PlaybackInfo?>(); var gate = new object();
+Task Collect(PlaybackInfo? pb) { lock (gate) upd.Add(pb); return Task.CompletedTask; }
+var tmp = Path.Combine(Path.GetTempPath(), "dblmeta_np_" + Guid.NewGuid().ToString("N") + ".txt");
+File.WriteAllText(tmp, "Artiest - Titel");
+using var fcts = new CancellationTokenSource();
+var ft = new FileSource(tmp).RunAsync(Collect, fcts.Token);
+await Task.Delay(1500); File.WriteAllText(tmp, "Ander - Nummer"); await Task.Delay(1800); File.WriteAllText(tmp, ""); await Task.Delay(1800);
+fcts.Cancel(); try { await ft; } catch { } File.Delete(tmp);
+lock (gate) Eq("bestand", "Artiest-Titel|Ander-Nummer|leeg", string.Join("|", upd.Select(u => u is null ? "leeg" : u.Artist + "-" + u.Title)));
+
+lock (gate) upd.Clear();
+int hp = ((IPEndPoint)new Func<IPEndPoint>(() => { var t = new TcpListener(IPAddress.Loopback, 0); t.Start(); var e = (IPEndPoint)t.LocalEndpoint; t.Stop(); return e; })()).Port;
+using var hcts = new CancellationTokenSource();
+var ht = new HttpSource(hp, false, "geheim").RunAsync(Collect, hcts.Token);
+await Task.Delay(800);
+using var hc = new HttpClient();
+var resp = await hc.GetAsync($"http://127.0.0.1:{hp}/nowplaying?artist=H&title=T"); Eq("http-401", 401, (int)resp.StatusCode);
+resp = await hc.GetAsync($"http://127.0.0.1:{hp}/nowplaying?artist=H&title=T&token=geheim"); Eq("http-200", 200, (int)resp.StatusCode);
+resp = await hc.PostAsync($"http://127.0.0.1:{hp}/nowplaying?token=geheim", new StringContent("P - Q")); Eq("http-post", 200, (int)resp.StatusCode);
+resp = await hc.GetAsync($"http://127.0.0.1:{hp}/clear?token=geheim"); Eq("http-clear", 200, (int)resp.StatusCode);
+hcts.Cancel(); try { await ht; } catch { }
+lock (gate) Eq("http-updates", "H-T|P-Q|leeg", string.Join("|", upd.Select(u => u is null ? "leeg" : u.Artist + "-" + u.Title)));
+
+Console.WriteLine(fail == 0 ? "ALLES OK" : $"{fail} FOUTEN"); return fail;

@@ -1,0 +1,63 @@
+# Changelog
+
+## 1.0.0
+- Eerste publieke versie. Persoonlijke standaardwaarden verwijderd: lege prefix, eindtekst en fallbacktekst en een lege, uitgeschakelde eerste uitgang (geen IP-adres meer in de code). Bestaande instellingen blijven ongewijzigd.
+- Workflow bouwt bij een tag `v*` de EXE en zet hem op de GitHub Releases-pagina.
+- README herschreven voor publiek gebruik (installatie, bronnen, uitgangen, beperkingen, Spotify-opmerking).
+
+## 0.9.1
+- Twee regels: eigen wisseltijd voor regel 2 ('Regel 2 wisselen (s)', standaard 10 s), los van 'Slogan tonen (s)'.
+
+## 0.9.0
+- Nieuwe pagina 'Voorvertoning': speelt een testnummer (of de huidige track) versneld af met de huidige instellingen en toont wat er uitgezonden wordt: nagebootst radiodisplay (2 × 32 tekens), tijdlijn met rotatie, einde van de plaat en pauze, en het commando naar de eerste uitgang. Verstuurt niets.
+
+## 0.8.1
+- Twee regels aangepast: regel 1 = volledige artiest - titel (blijft staan), regel 2 wisselt door de slogans; past regel 1 niet binnen 32 tekens dan vervalt de slogan bij dat nummer (geen afkappen). Standaard Regel 1 = `{artist} - {title}`.
+
+## 0.8.0
+- Twee regels (2 × 32 tekens): instelbare Regel 1 en Regel 2 met {artist}/{title}; regel 1 wordt aangevuld tot 32 tekens. Slogans, eigen tekst en fallback kunnen 'regel1 | regel2' gebruiken; in slogans werken {artist} en {title}, zodat alleen regel 2 kan wisselen.
+
+## 0.7.2
+- Uitgang-dialoog en Credits passen zich aan inhoud en Windows-schaling aan (OK/Annuleren en 'Protocol bevestigd' waren afgekapt).
+- Uitgangenlijst zonder selectievakjes (die konden ongewild wisselen); in plaats daarvan kolom 'Actief' en een Aan/uit-knop.
+- Zijbalk als tabel: breedte volgt het logo, Credits blijft onderaan zichtbaar.
+
+## 0.7.1
+- Venster past zich aan het werkgebied van het scherm aan (na DPI-schaling nooit groter dan 92%).
+- Compacter overzicht (twee kaarten naast elkaar, logboek houdt ruimte), kleiner logo en smallere zijbalk.
+
+## 0.7.0
+- Nieuwe, rustigere interface: zijbalk (Overzicht, Bron, Uitgangen, RadioText, Systeem), kaarten, één Start/Stop-knop met statusindicatie.
+- Overzicht toont alleen wat nu speelt, wat verzonden wordt, de uitgangen en het logboek.
+- Instellingen worden automatisch opgeslagen (geen opslaan-knop meer); DPI-schaling via AutoScaleMode.Dpi.
+
+## 0.6.0
+- Hernoemd naar **AirMeta** (`AirMeta.exe`, data in `%LOCALAPPDATA%\AirMeta`; instellingen uit `DBL-Meta`/`GURU852` worden overgenomen, oude autostart-sleutel wordt opgeruimd).
+- Credits-knop (PD1DBL).
+
+## 0.5.1
+- Header met automatische layout (logo niet meer afgekapt bij Windows-schaling); kolommen van de uitgangenlijst schalen mee met de breedte.
+
+## 0.5.0
+- Achtergrondmodus: systeemvak-icoon, starten met Windows (verborgen), verborgen starten, automatisch starten, sluiten naar systeemvak; geen pop-ups of meldingen.
+- Simulatiemodus, LIVE-knop en testknoppen verwijderd: de bridge verzendt zodra hij draait. Enige blokkade is 'Protocol bevestigd' per uitgang.
+
+## 0.4.0
+- Hernoemd naar **DBL-Meta Bridge** (`DBL-Meta_Bridge.exe`, data in `%LOCALAPPDATA%\DBL-Meta`; oude GURU852-instellingen worden overgenomen).
+- Multifunctioneel: bronnen Spotify, bestand, HTTP en netwerk (TCP/UDP); meerdere uitgangen (TCP of UDP) met eigen commando-template, protocolbevestiging en wis-commando.
+- Instellingen van versie ≤0.3 (één C04) worden automatisch omgezet naar een uitgangsprofiel.
+- Selftest uitgebreid.
+
+## 0.3.0
+- Einde van de plaat: X seconden voor het einde terug naar een instelbare eigen tekst (0 = uit); optioneel nieuwe track pas na Y seconden tonen.
+- Na het verwachte einde van een track wordt sneller gepolld zodat de wissel snel gezien wordt.
+
+## 0.2.0
+- Rotatie: wissel tijdens afspelen tussen track-RT en instelbare slogans (1 per regel), met instelbare duur per track (min. 5 s) en per slogan.
+- Nieuwe track toont direct de track-RT; verzenden gebeurt nu in een eigen 0,5 s-tick (niet meer gebonden aan het Spotify poll-interval).
+- Selftest uitgebreid met rotatie, trackwissel en pauze-fallback.
+
+## 0.1.0
+- Eerste versie: Spotify OAuth (Authorization Code + PKCE), poll + trackwissel-detectie, RT-compositie (ASCII-fold, 64 tekens, CR/LF-veilig),
+  TCP-client naar C04 Port AS met auto-reconnect, simulatiemodus, LIVE-gate, donker WinForms-dashboard, logboek.
+- Protocol-commando's zijn configureerbaar en NIET geverifieerd; LIVE vereist expliciete bevestiging van het protocol.
