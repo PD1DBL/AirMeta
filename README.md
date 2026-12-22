@@ -5,7 +5,7 @@ Stuurt wat er nu speelt als **RadioText** naar je RDS-encoder. Eén programma: d
 **EN:** Windows app that reads now-playing metadata (Spotify, file, HTTP or network text) and sends it as RDS RadioText to your RDS encoder over TCP/UDP. Download the single EXE and run it. Dutch UI.
 
 ## Gebruiken
-1. Download **`AirMeta.exe`** onder [Releases](../../releases/latest) (Windows 10 of 11, 64-bit).
+1. Download **[`AirMeta.exe`](../../raw/main/dist/AirMeta.exe)** (Windows 10 of 11, 64-bit, ongeveer 68 MB).
 2. **Dubbelklik** op `AirMeta.exe`. Windows SmartScreen kan waarschuwen omdat de EXE niet is ondertekend: kies *Meer info → Toch uitvoeren*.
 3. Stel in het programma drie dingen in en klik op **Start**:
    - **Bron:** waar de nummerinformatie vandaan komt.
