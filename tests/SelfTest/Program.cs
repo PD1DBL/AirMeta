@@ -440,4 +440,48 @@ Eq("gen-3a-parse", 2, TmcParser.ParseOda(TmcComposer.SystemGroups(25, 2, 6, fals
     Eq("ndw-max", 1, NdwTmc.Convert(new[] { xml }, vild, now, "", 1).Count);
 }
 
+// ---------- TA ----------
+{
+    Eq("ta-match", true, TaService.Matches("ANWB, verkeer", "Jingle - ANWB Verkeersinfo"));
+    Eq("ta-match-hoofdletters", true, TaService.Matches("verkeer", "VERKEER 17:00"));
+    Eq("ta-geen-deelwoord", false, TaService.Matches("verkeer", "Verkeerd Verbonden"));
+    Eq("ta-leeg", false, TaService.Matches("", "ANWB"));
+
+    var sent = new List<bool>(); bool fail1 = false;
+    var taS = new AppSettings { TaEnabled = true };
+    using var ta = new TaService(taS, (on, _) => { if (fail1) return Task.FromResult(false); lock (sent) sent.Add(on); return Task.FromResult(true); });
+    string Got() { lock (sent) return string.Join(",", sent.Select(x => x ? "1" : "0")); }
+    PlaybackInfo P(string title, bool playing = true) => new() { IsPlaying = playing, TrackId = title, Artist = "Studio", Title = title };
+    ta.Start(); await Task.Delay(500); Eq("ta-start-uit", "0", Got());
+    ta.OnPlayback(P("ANWB verkeer")); await Task.Delay(500); Eq("ta-aan", "0,1", Got());
+    ta.OnPlayback(P("ANWB verkeer")); await Task.Delay(500); Eq("ta-niet-herhaald", "0,1", Got());
+    ta.OnPlayback(P("Muziek")); await Task.Delay(500); Eq("ta-uit", "0,1,0", Got());
+    ta.OnPlayback(P("Traffic")); await Task.Delay(500);
+    ta.OnPlayback(P("Traffic", false)); await Task.Delay(500); Eq("ta-uit-bij-pauze", "0,1,0,1,0", Got());
+    ta.OnPlayback(P("ANWB")); await Task.Delay(500); ta.Stop(); Eq("ta-uit-bij-stop", "0,1,0,1,0,1,0", Got());
+
+    lock (sent) sent.Clear(); ta.MaxSecondsOverride = 0.8;
+    ta.Start(); ta.OnPlayback(P("ANWB")); await Task.Delay(1600); ta.OnPlayback(P("ANWB")); await Task.Delay(500);
+    var na = Got(); Eq("ta-max-duur", true, na.EndsWith("1,0") && na.Count(c => c == '1') == 1);
+    ta.MaxSecondsOverride = null;
+
+    lock (sent) sent.Clear(); ta.OnPlayback(P("Muziek")); await Task.Delay(300); ta.OnPlayback(P("ANWB")); await Task.Delay(500);
+    fail1 = true; ta.OnPlayback(P("Muziek")); await Task.Delay(500); fail1 = false; await Task.Delay(2500);
+    Eq("ta-uit-herhaald-na-fout", "1,0", Got()); ta.Stop();
+
+    var none = new List<bool>(); using var off = new TaService(new AppSettings(), (on, _) => { none.Add(on); return Task.FromResult(true); });
+    off.Start(); off.OnPlayback(P("ANWB")); await Task.Delay(500); off.Stop(); Eq("ta-uitgeschakeld-stuurt-niets", 0, none.Count);
+
+    // UECP-frame
+    var l = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)); var taPort = ((IPEndPoint)l.Client.LocalEndPoint!).Port;
+    var taUs = new AppSettings { TmcHost = "127.0.0.1", TmcPort = taPort, TmcTransport = TransportKind.Udp, TmcAckMs = 0 };
+    using var tm = new TmcService(taUs);
+    var rx = l.ReceiveAsync();
+    Eq("ta-frame-ok", true, await tm.SetTaAsync(true, CancellationToken.None));
+    Eq("ta-frame-aan", Uecp.Hex(Uecp.BuildFrame(0, 0, 1, new byte[] { 3, 0, 0, 3 })), Uecp.Hex((await rx.WaitAsync(TimeSpan.FromSeconds(3))).Buffer));
+    rx = l.ReceiveAsync(); await tm.SetTaAsync(false, CancellationToken.None);
+    Eq("ta-frame-uit", Uecp.Hex(Uecp.BuildFrame(0, 0, 2, new byte[] { 3, 0, 0, 2 })), Uecp.Hex((await rx.WaitAsync(TimeSpan.FromSeconds(3))).Buffer));
+    l.Dispose();
+}
+
 Console.WriteLine(fail == 0 ? "ALLES OK" : $"{fail} FOUTEN"); return fail;

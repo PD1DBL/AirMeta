@@ -113,6 +113,11 @@ public sealed class TmcService : IDisposable
     public string? Check()
     {
         if (!_s.TmcConfirmed) return "TMC-verzenden staat uit: vink 'Verzenden toestaan' aan.";
+        return CheckConnection();
+    }
+
+    public string? CheckConnection()
+    {
         if (string.IsNullOrWhiteSpace(_s.TmcHost)) return "Vul het IP-adres van de encoder in.";
         if (_s.TmcPort is < 1 or > 65535) return "Vul de UECP-poort van de encoder in.";
         var host = _s.TmcHost.Trim();
@@ -133,6 +138,13 @@ public sealed class TmcService : IDisposable
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return false; }
         catch (Exception ex) { Logger.Write("ERR", $"[TMC] verzenden mislukt: {ex.Message}"); return false; }
+    }
+
+    /// <summary>TA (en TP) zetten op de huidige dataset en hoofdzender (UECP MEC 03, DSN 0, PSN 0).</summary>
+    public async Task<bool> SetTaAsync(bool ta, CancellationToken ct)
+    {
+        if (CheckConnection() is { } why) { Logger.Write("ERR", $"[TA] {why}"); return false; }
+        return await SendMessageAsync(new byte[] { 0x03, 0x00, 0x00, (byte)((_s.TaTp ? 2 : 0) | (ta ? 1 : 0)) }, ta ? "TA aan" : "TA uit", ct);
     }
 
     /// <summary>Verpakt message elements in UECP-berichten van maximaal 255 bytes (een element wordt nooit gesplitst).</summary>
