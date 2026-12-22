@@ -111,7 +111,7 @@ public sealed class TcpChannel : IOutputChannel
                     CloseCore();
                     SetState(ConnState.Fault, ex.Message);
                     if (attempt >= 1) throw;
-                    Logger.Write("WARN", $"Sessie naar C04 verbroken ({ex.Message}); opnieuw verbinden.");
+                    Logger.Write("WARN", $"Sessie naar de encoder verbroken ({ex.Message}); opnieuw verbinden.");
                 }
             }
         }

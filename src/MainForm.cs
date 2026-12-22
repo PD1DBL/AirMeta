@@ -202,7 +202,7 @@ public sealed class MainForm : Form
         _lblArtist.Text = "–"; _lblTitle.Text = " ";
         _lblPlay.ForeColor = Dim; _lblDataDir.ForeColor = Dim; _lblOutSummary.ForeColor = Fg; _lblOutSummary.Font = new Font("Segoe UI", 10f);
         _lblLastSent.Font = new Font("Consolas", 12f, FontStyle.Bold); _lblPreview.Font = new Font("Consolas", 11f, FontStyle.Bold);
-        foreach (var l in new[] { _lblArtist, _lblTitle, _lblPlay, _lblAccount, _lblPreview, _lblLastSent, _lblOutSummary, _lblDataDir }) { l.AutoSize = true; l.MaximumSize = new Size(560, 0); l.Margin = new Padding(0, 2, 0, 2); }
+        foreach (var l in new[] { _lblArtist, _lblTitle, _lblPlay, _lblAccount, _lblPreview, _lblLastSent, _lblOutSummary, _lblDataDir }) { l.AutoSize = true; l.UseMnemonic = false; l.MaximumSize = new Size(560, 0); l.Margin = new Padding(0, 2, 0, 2); }
 
         _outputs.View = View.Details; _outputs.FullRowSelect = true; _outputs.CheckBoxes = false; _outputs.HideSelection = false; _outputs.MultiSelect = false;
         _outputs.BackColor = Field; _outputs.ForeColor = Fg; _outputs.BorderStyle = BorderStyle.None; _outputs.Height = 200; _outputs.Dock = DockStyle.Top;
@@ -424,8 +424,10 @@ public sealed class MainForm : Form
         test.SetColumnSpan(test.GetControlFromPosition(0, test.RowCount - 1)!, 2);
 
         var lcd = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, BackColor = Color.FromArgb(0x0B, 0x1A, 0x16), Padding = new Padding(18, 12, 18, 12), Margin = new Padding(0, 0, 0, 6) };
+        _simInfo.UseMnemonic = false; _simCmd.UseMnemonic = false;
         foreach (var l in new[] { _simRow1, _simRow2 })
         {
+            l.UseMnemonic = false;
             l.Font = new Font("Consolas", 18f, FontStyle.Bold); l.ForeColor = Color.FromArgb(0x7B, 0xF3, 0xC0); l.AutoSize = true; l.Margin = new Padding(0);
             l.UseCompatibleTextRendering = false; lcd.Controls.Add(l);
         }

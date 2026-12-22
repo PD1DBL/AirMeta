@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.2
+- Fix: een `&` in artiest of titel (bijv. "Nice & Slow") verdween in het venster doordat WinForms het als sneltoets las. De uitgezonden RT was al goed; alleen de weergave klopte niet.
+- De melding bij een verbroken sessie noemt geen specifiek apparaat (C04) meer.
+
 ## 1.0.1
 - Fix: een encoder die de verbinding direct na elk commando sluit, werd elke seconde opnieuw verbonden en kreeg dezelfde RT steeds opnieuw (en gaf uiteindelijk een time-out). Nu wordt er in dat geval alleen verbonden als er een nieuwe RT is, en wordt er na een net opgebouwde verbinding niet opnieuw verstuurd.
 - Mislukt verzenden wordt met oplopende wachttijd herhaald (3 s tot maximaal 60 s) in plaats van elke 3 s.
