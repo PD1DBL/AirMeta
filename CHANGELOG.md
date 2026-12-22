@@ -3,6 +3,7 @@
 ## 1.0.0
 - Eerste publieke versie. Persoonlijke standaardwaarden verwijderd: lege prefix, eindtekst en fallbacktekst en een lege, uitgeschakelde eerste uitgang (geen IP-adres meer in de code). Bestaande instellingen blijven ongewijzigd.
 - Workflow bouwt bij een tag `v*` de EXE en zet hem op de GitHub Releases-pagina (maakt de Release aan, of voegt de EXE toe aan een bestaande).
+- MIT-licentie toegevoegd.
 - README herschreven voor publiek gebruik (installatie, bronnen, uitgangen, beperkingen, Spotify-opmerking).
 
 ## 0.9.1

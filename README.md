@@ -68,6 +68,6 @@ De app geeft geen meldingen: fouten gaan alleen naar het logboek (`bridge.log`);
 - RT-tekst wordt gesaneerd (CR/LF verwijderd) zodat bron-data geen extra commando's in een regelgebaseerd protocol kan injecteren.
 
 ## Bijdragen
-Meld bugs en protocol-informatie (werkende commando's per apparaat/firmware) via *Issues*. Een licentie is nog niet gekozen; zie `LICENSE` zodra die er is.
+Meld bugs en protocol-informatie (werkende commando's per apparaat/firmware) via *Issues*. Licentie: [MIT](LICENSE). Gebruik op eigen risico: voor uitzendingen is zorgvuldig testen met jouw apparatuur nodig.
 
 Ontwikkeld door PD1DBL (Luft Media).
