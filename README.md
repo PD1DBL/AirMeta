@@ -42,15 +42,6 @@ Een uitgang verstuurt pas als hij is ingeschakeld én *Protocol bevestigd* is aa
 - **Tekst:** control-tekens (CR/LF) worden verwijderd, accenten gaan naar ASCII en de RT is maximaal 64 tekens (eerst valt de prefix weg, daarna wordt afgekapt op een woordgrens).
 - Er wordt alleen verzonden als de tekst verandert; na een herverbinding wordt de huidige RT opnieuw gestuurd.
 
-## Bouwen
-```
-dotnet publish AirMeta.csproj -c Release -o publish
-```
-RID, self-contained en single-file staan in de `.csproj`. De GitHub Actions-workflow `build` bouwt de EXE op `windows-latest` en levert hem als artifact. Vanaf Linux of macOS is de Microsoft-SDK met WindowsDesktop-targets nodig, niet de distro-SDK.
-
-## Tests
-`tests/SelfTest` is een console-test voor de logica: RT-compositie, bronformaten, migratie van instellingen, TCP/UDP-kanalen (incl. herverbinden), meerdere uitgangen, rotatie, einde van de plaat, pauze en de bestands- en HTTP-bron. De GUI wordt niet geautomatiseerd getest.
-
 ## Beperkingen
 - **Protocol:** er is alleen een voorbeeldtemplate (`DYNRT={text}`). UECP is niet ingebouwd. Controleer de commando's altijd in de documentatie van je encoder voordat je live gaat.
 - **Spotify** geeft de playback van één account, niet de uitzendvolgorde of de FM-audio, en gebruik voor publieke uitzending is volgens de Spotify-voorwaarden niet toegestaan. Gebruik voor uitzendingen liever een playout-bron (bestand, HTTP of netwerk).
@@ -61,6 +52,20 @@ RID, self-contained en single-file staan in de `.csproj`. De GitHub Actions-work
 ## Beveiliging
 - Er staan geen wachtwoorden of tokens in de repo. De Spotify-login gebruikt je eigen Client ID (geen client secret); de tokens worden versleuteld met Windows DPAPI opgeslagen in `%LOCALAPPDATA%\AirMeta\spotify.tokens`.
 - RT-tekst wordt gesaneerd (CR/LF verwijderd) zodat bron-data geen extra commando's in een regelgebaseerd protocol kan injecteren.
+
+<details>
+<summary><b>Voor ontwikkelaars: zelf bouwen en testen</b> (niet nodig om AirMeta te gebruiken)</summary>
+
+**Bouwen**
+```
+dotnet publish AirMeta.csproj -c Release -o publish
+```
+RID, self-contained en single-file staan in de `.csproj`. De GitHub Actions-workflow `build` bouwt de EXE op `windows-latest` en levert hem als artifact. Vanaf Linux of macOS is de Microsoft-SDK met WindowsDesktop-targets nodig, niet de distro-SDK.
+
+**Tests**
+`tests/SelfTest` is een console-test voor de logica: RT-compositie, bronformaten, migratie van instellingen, TCP/UDP-kanalen (incl. herverbinden), meerdere uitgangen, rotatie, einde van de plaat, pauze en de bestands- en HTTP-bron. De GUI wordt niet geautomatiseerd getest.
+
+</details>
 
 ## Bijdragen
 Meld bugs en werkende commando's per apparaat en firmware via *Issues*. Licentie: [MIT](LICENSE). Gebruik op eigen risico en test zorgvuldig met je eigen apparatuur voordat je live gaat.
