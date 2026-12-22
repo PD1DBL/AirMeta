@@ -1,8 +1,8 @@
 # AirMeta
 
-Stuurt wat er nu speelt als **RadioText** naar je RDS-encoder. Eén programma: downloaden en openen, meer is er niet nodig. Geen installatie, geen .NET, geen Python en geen command prompt.
+Stuurt wat er nu speelt als **RadioText** naar je RDS-encoder, schakelt **TA** vanuit de playout en maakt **TMC**-testberichten. Eén programma: downloaden en openen, meer is er niet nodig. Geen installatie, geen .NET, geen Python en geen command prompt.
 
-**EN:** Windows app that reads now-playing metadata (Spotify, file, HTTP or network text) and sends it as RDS RadioText to your RDS encoder over TCP/UDP. Download the single EXE and run it. Dutch UI.
+**EN:** Windows app that reads now-playing metadata (Spotify, file, HTTP or network text) and sends it as RDS RadioText to your RDS encoder over TCP/UDP. It can also switch TA from playout keywords and send RDS-TMC test messages via UECP. Download the single EXE and run it. Dutch UI.
 
 ## Gebruiken
 1. Download **[`AirMeta.exe`](../../raw/main/dist/AirMeta.exe)** (Windows 10 of 11, 64-bit, ongeveer 68 MB).
@@ -12,7 +12,7 @@ Stuurt wat er nu speelt als **RadioText** naar je RDS-encoder. Eén programma: d
    - **Uitgangen:** je encoder (host, poort en commando). Vink *Protocol bevestigd* aan zodra je het commando hebt gecontroleerd in de documentatie van je encoder.
    - **RadioText:** prefix, rotatie en eindtekst. Op **Voorvertoning** zie je wat er uitgezonden wordt, zonder iets te versturen.
 
-Instellingen worden automatisch bewaard in `%LOCALAPPDATA%\AirMeta\`. Ontwikkeld voor een 2wcom C04 (Port AS); zie [Uitgangen](#uitgangen) voor andere encoders.
+Instellingen worden automatisch bewaard in `%LOCALAPPDATA%\AirMeta\`. Getest met een 2wcom C04: RadioText via Port AS, TA en TMC via een UECP-poort. Zie [Uitgangen](#uitgangen) en [TA en TMC](#ta-en-tmc).
 
 ## Screenshots
 | | |
@@ -39,8 +39,26 @@ Stuurt een playout-systeem zijn now-playing uit als tekstbestand, HTTP-aanroep o
 
 ## Uitgangen
 Je kunt meerdere uitgangen instellen: naam, host, poort, TCP of UDP, commando-template, terminator, ACK-timeout en een wis-commando. Elke ingeschakelde uitgang krijgt de RT; een uitgang die faalt blokkeert de andere niet.
-Placeholders in de template: `{text} {artist} {title} {duration_s}`, één commando per regel. De standaardtemplate `DYNRT={text}` is een voorbeeld; het juiste commando hangt af van je apparaat en firmware.
+Placeholders in de template: `{text} {artist} {title} {duration_s}`, één commando per regel. De standaardtemplate `DYNRT={text}` werkt op de 2wcom C04 via Port AS; voor andere apparaten en firmware kan het commando anders zijn.
 Een uitgang verstuurt pas als hij is ingeschakeld én *Protocol bevestigd* is aangevinkt.
+
+## TA en TMC
+Deze functies gaan via **UECP** en gebruiken een eigen poort, niet de ASCII-poort van RadioText. Op de C04: zet in ARCOS Config bij *Connection → Add. TCP and UDP Ports* een extra poort (bijvoorbeeld `6671`) en vul die in AirMeta in op de pagina **TMC**, met het IP-adres van de encoder.
+
+| Functie | Poort (voorbeeld) | Protocol |
+|---|---|---|
+| RadioText | 6670 (Port AS) | ASCII |
+| TA en TMC | 6671 | UECP |
+
+**TA (verkeersbericht):** vink *TA automatisch aan zetten* aan en druk op **Start**. Staat een trefwoord (standaard onder meer `ANWB`, `Traffic`, `Verkeer`) als heel woord in artiest of titel, dan gaan TA en TP aan. TA gaat weer uit bij het volgende item, pauze, Stop, afsluiten of na de maximale duur. Je playout moet het verkeersbericht als now-playing item uitsturen.
+
+**TMC (voor het testen van ontvangers):**
+- Zet `3A` en `8A` in de groepsvolgorde van de actieve dataset.
+- *Verzenden toestaan* moet aan staan.
+- Berichten voer je zelf in, stel je samen met de testgenerator, lees je uit een bestand of haal je op uit de [open data van NDW](https://opendata.ndw.nu/) (CC0). Bij NDW worden gebeurteniscode, richting en omvang afgeleid en zijn ze een benadering.
+- **Buffer wissen** haalt de berichten weer uit de encoder.
+
+TMC-berichten komen rechtstreeks in navigatiesystemen. Gebruik deze functie alleen via kabel of in een afgeschermde testopstelling; uitzenden als TMC-dienst vraagt een erkende dienst met eigen locatietabel en service-ID.
 
 ## Instellingen en gedrag
 - **Voorvertoning:** speelt een testnummer versneld af met je huidige instellingen en toont het radiodisplay (2 × 32 tekens), de tijdlijn en het commando naar de eerste uitgang. Er wordt niets verstuurd.
@@ -53,11 +71,12 @@ Een uitgang verstuurt pas als hij is ingeschakeld én *Protocol bevestigd* is aa
 - Er wordt alleen verzonden als de tekst verandert; na een herverbinding wordt de huidige RT opnieuw gestuurd.
 
 ## Beperkingen
-- **Protocol:** er is alleen een voorbeeldtemplate (`DYNRT={text}`). UECP is niet ingebouwd. Controleer de commando's altijd in de documentatie van je encoder voordat je live gaat.
+- **Protocol:** RadioText gaat via een instelbare commando-template (standaard `DYNRT={text}`); TA en TMC via UECP. Controleer de instellingen altijd met je eigen encoder en ontvanger voordat je live gaat.
+- **TMC:** alleen berichten van één groep, zonder versleuteling.
 - **Spotify** geeft de playback van één account, niet de uitzendvolgorde of de FM-audio, en gebruik voor publieke uitzending is volgens de Spotify-voorwaarden niet toegestaan. Gebruik voor uitzendingen liever een playout-bron (bestand, HTTP of netwerk).
 - **Timing:** wat op FM te horen is loopt achter op de bron, en RDS-ontvangers werken RT traag bij.
 - AirMeta draait als gewoon programma en niet als Windows-service. De EXE is niet ondertekend.
-- Dit project is niet gelieerd aan of goedgekeurd door Spotify of 2wcom; productnamen zijn van hun eigenaren.
+- Dit project is niet gelieerd aan of goedgekeurd door Spotify of 2wcom; productnamen zijn van hun eigenaren. Dit project is ook niet gelieerd aan NDW.
 
 ## Beveiliging
 - Er staan geen wachtwoorden of tokens in de repo. De Spotify-login gebruikt je eigen Client ID (geen client secret); de tokens worden versleuteld met Windows DPAPI opgeslagen in `%LOCALAPPDATA%\AirMeta\spotify.tokens`.
@@ -73,7 +92,7 @@ dotnet publish AirMeta.csproj -c Release -o publish
 RID, self-contained en single-file staan in de `.csproj`. De GitHub Actions-workflow `build` bouwt de EXE op `windows-latest` en levert hem als artifact. Vanaf Linux of macOS is de Microsoft-SDK met WindowsDesktop-targets nodig, niet de distro-SDK.
 
 **Tests**
-`tests/SelfTest` is een console-test voor de logica: RT-compositie, bronformaten, migratie van instellingen, TCP/UDP-kanalen (incl. herverbinden), meerdere uitgangen, rotatie, einde van de plaat, pauze en de bestands- en HTTP-bron. De GUI wordt niet geautomatiseerd getest.
+`tests/SelfTest` is een console-test voor de logica: RT-compositie, bronformaten, migratie van instellingen, TCP/UDP-kanalen (incl. herverbinden), meerdere uitgangen, rotatie, einde van de plaat, pauze, de bestands- en HTTP-bron, UECP-frames, TMC, TA en de NDW-omzetting. De GUI wordt niet geautomatiseerd getest.
 
 </details>
 

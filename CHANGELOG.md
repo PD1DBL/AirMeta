@@ -1,7 +1,8 @@
 # Changelog
 
 ## 1.4.0
-- TA (Traffic Announcement) vanuit de playout: staat een trefwoord (standaard ANWB, Traffic, Verkeer, Verkeersinfo, Verkeersinformatie) als heel woord in artiest of titel, dan gaat TA aan via UECP (MEC 03), en weer uit bij het volgende item, pauze, Stop, afsluiten of na de maximale duur (180 s). Standaard uitgeschakeld. Getest met een nagebootste encoder; nog niet op een C04.
+- README bijgewerkt. RadioText, TA en TMC zijn inmiddels door de gebruiker met succes getest op een 2wcom C04.
+- TA (Traffic Announcement) vanuit de playout: staat een trefwoord (standaard ANWB, Traffic, Verkeer, Verkeersinfo, Verkeersinformatie) als heel woord in artiest of titel, dan gaat TA aan via UECP (MEC 03), en weer uit bij het volgende item, pauze, Stop, afsluiten of na de maximale duur (180 s). Standaard uitgeschakeld. Getest met een nagebootste encoder.
 
 ## 1.3.0
 - TMC: echte meldingen uit de open data van NDW (CC0). Haalt het actuele beeld en de veiligheidsmeldingen op en zet ongevallen, files, pechgevallen, voorwerpen en afsluitingen om naar 8A-groepen met de locatiecodes uit de melding (VILD-tabel). Wegfilter en maximum aantal; handmatig als voorbeeld, of bij Start elke minuut. De gebeurteniscode, richting en omvang worden afgeleid en zijn een benadering. Getest met live NDW-data en teruggedecodeerd met redsea; nog niet op een C04 of autoradio.
