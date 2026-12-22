@@ -14,6 +14,16 @@ Stuurt wat er nu speelt als **RadioText** naar je RDS-encoder. Eén programma: d
 
 Instellingen worden automatisch bewaard in `%LOCALAPPDATA%\AirMeta\`. Ontwikkeld voor een 2wcom C04 (Port AS); zie [Uitgangen](#uitgangen) voor andere encoders.
 
+## Screenshots
+| | |
+|---|---|
+| **Voorvertoning:** zie vooraf wat er uitgezonden wordt | **RadioText:** prefix, einde van de plaat, rotatie en pauze |
+| ![Voorvertoning](docs/screenshots/voorvertoning.png) | ![RadioText](docs/screenshots/radiotext.png) |
+| **Uitgangen:** je encoders en zenders | **Overzicht:** nu aan het spelen en logboek |
+| ![Uitgangen](docs/screenshots/uitgangen.png) | ![Overzicht](docs/screenshots/overzicht.png) |
+
+Systeeminstellingen: [screenshot](docs/screenshots/systeem.png). In de screenshots is persoonlijke informatie afgedekt.
+
 ## Bronnen
 | Bron | Werking |
 |---|---|
