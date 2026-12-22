@@ -10,7 +10,6 @@
     <RootNamespace>AirMeta</RootNamespace>
     <Version>1.0.0</Version>
     <Product>AirMeta</Product>
-    <Company>Luft Media</Company>
 
     <!-- Self-contained single-file win-x64: geen .NET nodig op de doel-pc -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
