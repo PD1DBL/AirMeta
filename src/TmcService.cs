@@ -101,7 +101,11 @@ public sealed class TmcService : IDisposable
     string? _lastHash;
     internal int PollMs = 5000;
 
+    readonly NdwClient _ndw = new();
+
     public TmcService(AppSettings s) { _s = s; }
+
+    public Task<string> FetchNdwAsync(CancellationToken ct) => _ndw.GetTextAsync(_s.TmcNdwRoads, _s.TmcNdwMax, ct);
 
     byte NextSqc() { _sqc = (byte)(_sqc >= 255 ? 1 : _sqc + 1); return _sqc; }   // 01..FF (00 = niet gebruikt)
 
@@ -207,7 +211,7 @@ public sealed class TmcService : IDisposable
     public void Start()
     {
         Stop();
-        if (!_s.TmcAutoOnStart && string.IsNullOrWhiteSpace(_s.TmcFilePath)) return;
+        if (!_s.TmcAutoOnStart && !_s.TmcNdw && string.IsNullOrWhiteSpace(_s.TmcFilePath)) return;
         _cts = new CancellationTokenSource(); _lastHash = null;
         var ct = _cts.Token;
         _loop = Task.Run(() => RunAsync(ct));
@@ -229,6 +233,21 @@ public sealed class TmcService : IDisposable
             try
             {
                 string? fileText = null;
+                if (_s.TmcNdw)
+                {
+                    var text = await FetchNdwAsync(ct);             // mislukt dit, dan blijft de vorige lijst in de encoder staan
+                    var h = "ndw:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
+                    if (!firstDone && _s.TmcAutoOnStart) ok &= await SendOdaAsync(ct);
+                    if (ok && _lastHash != h)
+                    {
+                        Logger.Write("TMC", $"NDW: {(text.Length == 0 ? 0 : text.Split('\n').Length)} bericht(en)");
+                        ok &= await SendTmcAsync(text, ct);
+                        if (ok) _lastHash = h;
+                    }
+                    if (ok) firstDone = true;
+                    await Task.Delay(ok ? 60_000 : 30_000, ct);
+                    continue;
+                }
                 if (!string.IsNullOrWhiteSpace(_s.TmcFilePath))
                 {
                     try { if (File.Exists(_s.TmcFilePath)) fileText = File.ReadAllText(_s.TmcFilePath, Encoding.UTF8); }
@@ -254,5 +273,5 @@ public sealed class TmcService : IDisposable
         }
     }
 
-    public void Dispose() { Stop(); _link.Dispose(); }
+    public void Dispose() { Stop(); _link.Dispose(); _ndw.Dispose(); }
 }

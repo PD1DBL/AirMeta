@@ -416,4 +416,28 @@ Eq("gen-8a-parse", 1, TmcParser.ParseGroups("8A: " + TmcComposer.SingleGroup(101
 Eq("gen-3a", "3A: 10 0646 CD46\n3A: 10 4080 CD46", TmcComposer.SystemGroups(25, 2, 6, false, 0));
 Eq("gen-3a-parse", 2, TmcParser.ParseOda(TmcComposer.SystemGroups(25, 2, 6, false, 0)).Count);
 
+// ---------- NDW -> TMC ----------
+{
+    var vild = new Dictionary<int, VildPoint> { [10] = new(11, 0, "A12", "Gouda"), [11] = new(12, 10, "A12", "Reeuwijk"), [12] = new(0, 11, "A12", "Bodegraven"), [50] = new(0, 0, "A4", "Schiphol") };
+    static string Rec(string type, string extra, string loc, string end = "2030-01-01T00:00:00Z") =>
+        $"<s:situationRecord xsi:type='s:{type}'><s:validity><s:validityStatus>definedByValidityTimeSpec</s:validityStatus><s:overallStartTime>2020-01-01T00:00:00Z</s:overallStartTime><s:overallEndTime>{end}</s:overallEndTime></s:validity>{loc}{extra}</s:situationRecord>";
+    static string Lin(string dir, int a, int b) => $"<s:alertCLinear><s:alertCDirectionCoded>{dir}</s:alertCDirectionCoded><s:specificLocation>{a}</s:specificLocation><s:specificLocation>{b}</s:specificLocation></s:alertCLinear>";
+    static string Pt(string dir, int a) => $"<s:alertCPoint><s:alertCDirectionCoded>{dir}</s:alertCDirectionCoded><s:specificLocation>{a}</s:specificLocation></s:alertCPoint>";
+    var xml = System.Xml.Linq.XDocument.Parse("<r xmlns:s='x' xmlns:xsi='http://www.w3.org/2001/XMLSchema-instance'>"
+        + Rec("AbnormalTraffic", "<s:abnormalTrafficType>stationaryTraffic</s:abnormalTrafficType>", Lin("negative", 10, 12))
+        + Rec("Accident", "", Pt("positive", 50))
+        + Rec("Accident", "", Pt("positive", 50))                                  // dubbel
+        + Rec("Accident", "", Pt("positive", 999))                                 // onbekende locatie
+        + Rec("Accident", "", Pt("positive", 11), "2021-01-01T00:00:00Z")          // verlopen
+        + Rec("SpeedManagement", "", Pt("positive", 10)) + "</r>");
+    var now = DateTimeOffset.Parse("2026-01-01T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+    var m = NdwTmc.Convert(new[] { xml }, vild, now, "", 16);
+    Eq("ndw-aantal", 2, m.Count);
+    Eq("ndw-ongeval-eerst", "201/50/True/0", $"{m[0].Event}/{m[0].Location}/{m[0].Negative}/{m[0].Extent}");
+    Eq("ndw-file-richting-omvang", "101/10/False/2", $"{m[1].Event}/{m[1].Location}/{m[1].Negative}/{m[1].Extent}");
+    Eq("ndw-regel-leesbaar", 2, TmcParser.ParseGroups(string.Join("\n", m.Select(x => x.Line))).Count);
+    Eq("ndw-wegfilter", 1, NdwTmc.Convert(new[] { xml }, vild, now, "a12", 16).Count);
+    Eq("ndw-max", 1, NdwTmc.Convert(new[] { xml }, vild, now, "", 1).Count);
+}
+
 Console.WriteLine(fail == 0 ? "ALLES OK" : $"{fail} FOUTEN"); return fail;

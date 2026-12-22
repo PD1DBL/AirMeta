@@ -39,6 +39,11 @@ public sealed class MainForm : Form
     readonly CheckBox _chkTmcConfirm = new(), _chkTmcUrgent = new(), _chkTmcAuto = new();
     readonly Button _btnTmcSend = Btn("Nu versturen"), _btnTmcClear = Btn("Buffer wissen"), _btnTmcOda = Btn("ODA-groepen versturen"), _btnTmcBrowse = Btn("…");
     readonly Label _lblTmcInfo = new();
+    // NDW
+    readonly CheckBox _chkNdw = new();
+    readonly NumericUpDown _numNdwMax = new();
+    readonly TextBox _txtNdwRoads = new();
+    readonly Button _btnNdwFetch = Btn("NDW nu ophalen (voorbeeld)");
     // TMC-testgenerator
     readonly NumericUpDown _numGenEvent = new(), _numGenLoc = new(), _numGenExtent = new(), _numGenDur = new(), _numGenLtn = new(), _numGenSid = new();
     readonly ComboBox _cmbGenDir = new(), _cmbGenGap = new();
@@ -216,6 +221,9 @@ public sealed class MainForm : Form
         _cmbGenGap.Items.AddRange(new object[] { "3 groepen", "5 groepen", "8 groepen", "11 groepen" }); _cmbGenGap.SelectedIndex = 0;
         _chkGenDiv.Text = "Omleiding geadviseerd"; _chkGenInt.Text = "Internationaal"; _chkGenNat.Text = "Nationaal"; _chkGenReg.Text = "Regionaal"; _chkGenUrb.Text = "Stedelijk"; _chkGenNat.Checked = true; _chkGenReg.Checked = true;
         foreach (var c in new[] { _chkGenDiv, _chkGenInt, _chkGenNat, _chkGenReg, _chkGenUrb }) { c.AutoSize = true; c.ForeColor = Fg; c.Margin = new Padding(0, 4, 12, 4); }
+        _txtNdwRoads.BackColor = Field; _txtNdwRoads.ForeColor = Fg; _txtNdwRoads.BorderStyle = BorderStyle.FixedSingle;
+        _numNdwMax.BackColor = Field; _numNdwMax.ForeColor = Fg; _numNdwMax.BorderStyle = BorderStyle.FixedSingle; _numNdwMax.Minimum = 1; _numNdwMax.Maximum = 200;
+        _chkNdw.Text = "Bij Start: actuele NDW-meldingen elke minuut versturen (vervangt de lijst en het bronbestand)"; _chkNdw.AutoSize = true; _chkNdw.ForeColor = Fg;
         _lblTmcInfo.AutoSize = true; _lblTmcInfo.ForeColor = Dim; _lblTmcInfo.MaximumSize = new Size(640, 0);
         foreach (var n in new[] { _numPoll, _numHttpPort, _numNetPort, _numTrackSec, _numSloganSec, _numLine2Sec, _numEndSec, _numStartDelay }) { n.BackColor = Field; n.ForeColor = Fg; n.BorderStyle = BorderStyle.FixedSingle; }
         foreach (var c in new[] { _cmbSource, _cmbPause }) { c.DropDownStyle = ComboBoxStyle.DropDownList; c.FlatStyle = FlatStyle.Flat; c.BackColor = Field; c.ForeColor = Fg; }
@@ -460,6 +468,12 @@ public sealed class MainForm : Form
         msg.Controls.Add(Hint("Eén bericht per regel: blok 2 (5 bits), blok 3 en blok 4 in hex, bijvoorbeeld '8A: 07 C801 4689' (# begint commentaar). AirMeta stelt TMC-berichten niet zelf samen: die komen van je TMC-dataprovider. Met een bronbestand worden wijzigingen elke 5 seconden doorgestuurd, een leeg bestand maakt de buffer leeg. Cyclisch vervangt de hele lijst in de encoder."), 0, msg.RowCount++);
         msg.SetColumnSpan(msg.GetControlFromPosition(0, msg.RowCount - 1)!, 2);
 
+        var ndw = Rows();
+        Row(ndw, "Alleen deze wegen", _txtNdwRoads, 260); Row(ndw, "Maximaal aantal", _numNdwMax, 90);
+        Wide(ndw, _chkNdw); Wide(ndw, _btnNdwFetch);
+        ndw.Controls.Add(Hint("Open data van NDW (CC0). Leeg wegenveld = heel Nederland; bijvoorbeeld 'A12, A4'. De locatiecodes komen uit de melding (VILD), de gebeurteniscode en omvang worden afgeleid en zijn een benadering. Alleen voor het testen van ontvangers. De eerste keer wordt de VILD-tabel (ongeveer 40 MB) gedownload."), 0, ndw.RowCount++);
+        ndw.SetColumnSpan(ndw.GetControlFromPosition(0, ndw.RowCount - 1)!, 2);
+
         var gen = Rows();
         Row(gen, "Gebeurteniscode (1-2047)", _numGenEvent, 90); Row(gen, "Locatiecode", _numGenLoc, 90); Row(gen, "Richting", _cmbGenDir, 120);
         Row(gen, "Omvang (0-7)", _numGenExtent, 90); Row(gen, "Duur (0-7)", _numGenDur, 90); Wide(gen, _chkGenDiv); Wide(gen, _btnGenAdd);
@@ -481,7 +495,7 @@ public sealed class MainForm : Form
         var f = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(640, 0) };
         f.Controls.AddRange(new Control[] { _btnTmcSend, _btnTmcClear, _btnTmcOda });
         act.Controls.Add(f); act.Controls.Add(_lblTmcInfo);
-        return ScrollPage(Card("Verbinding met de encoder (UECP)", conn), Card("Testbericht samenstellen", gen), Card("TMC-berichten", msg), Card("Systeemgroepen 3A", sys), Card("ODA-groepen", oda), Card("Acties", act));
+        return ScrollPage(Card("Verbinding met de encoder (UECP)", conn), Card("Echte meldingen (NDW)", ndw), Card("Testbericht samenstellen", gen), Card("TMC-berichten", msg), Card("Systeemgroepen 3A", sys), Card("ODA-groepen", oda), Card("Acties", act));
     }
 
     Panel PreviewPage()
@@ -645,6 +659,7 @@ public sealed class MainForm : Form
         _numTmcSite.Value = Math.Clamp(_s.TmcSite, 0, 1023); _numTmcEnc.Value = Math.Clamp(_s.TmcEncoder, 0, 63); _chkTmcConfirm.Checked = _s.TmcConfirmed;
         _cmbTmcMode.SelectedIndex = (int)_s.TmcMode; _numTmcRepeats.Value = Math.Clamp(_s.TmcRepeats, 1, 15); _chkTmcUrgent.Checked = _s.TmcUrgent;
         _txtTmcGroups.Text = _s.TmcGroups.Replace("\n", "\r\n"); _txtTmcOda.Text = _s.TmcOdaGroups.Replace("\n", "\r\n"); _txtTmcFile.Text = _s.TmcFilePath; _chkTmcAuto.Checked = _s.TmcAutoOnStart;
+        _chkNdw.Checked = _s.TmcNdw; _numNdwMax.Value = Math.Clamp(_s.TmcNdwMax, 1, 200); _txtNdwRoads.Text = _s.TmcNdwRoads;
         UpdateTmcInfo();
     }
 
@@ -683,6 +698,7 @@ public sealed class MainForm : Form
         _s.TmcSite = (int)_numTmcSite.Value; _s.TmcEncoder = (int)_numTmcEnc.Value; _s.TmcConfirmed = _chkTmcConfirm.Checked;
         _s.TmcMode = (TmcMode)Math.Max(0, _cmbTmcMode.SelectedIndex); _s.TmcRepeats = (int)_numTmcRepeats.Value; _s.TmcUrgent = _chkTmcUrgent.Checked;
         _s.TmcGroups = _txtTmcGroups.Text.Replace("\r", ""); _s.TmcOdaGroups = _txtTmcOda.Text.Replace("\r", ""); _s.TmcFilePath = _txtTmcFile.Text.Trim(); _s.TmcAutoOnStart = _chkTmcAuto.Checked;
+        _s.TmcNdw = _chkNdw.Checked; _s.TmcNdwMax = (int)_numNdwMax.Value; _s.TmcNdwRoads = _txtNdwRoads.Text.Trim();
     }
 
     // ================= uitgangen =================
@@ -753,7 +769,7 @@ public sealed class MainForm : Form
 
         foreach (var c in new Control[] { _txtPrefix, _txtSep, _txtLine1, _txtLine2 }) c.TextChanged += (_, _) => { Changed(); UpdatePreview(); };
         foreach (var c in new Control[] { _txtClientId, _txtFile, _txtToken, _txtEndText, _txtSlogans, _txtFallback, _numPoll, _numHttpPort, _numNetPort, _numEndSec, _numStartDelay, _numTrackSec, _numSloganSec, _numLine2Sec, _chkRotate, _chkTwoLine, _chkListenAll, _cmbPause, _chkMinimized, _chkAutoStart, _chkCloseTray,
-                                    _txtTmcHost, _txtTmcGroups, _txtTmcOda, _txtTmcFile, _numTmcPort, _numTmcSite, _numTmcEnc, _numTmcRepeats, _cmbTmcTransport, _cmbTmcMode, _chkTmcConfirm, _chkTmcUrgent, _chkTmcAuto })
+                                    _txtTmcHost, _txtTmcGroups, _txtTmcOda, _txtTmcFile, _numTmcPort, _numTmcSite, _numTmcEnc, _numTmcRepeats, _cmbTmcTransport, _cmbTmcMode, _chkTmcConfirm, _chkTmcUrgent, _chkTmcAuto, _chkNdw, _numNdwMax, _txtNdwRoads })
         {
             switch (c)
             {
@@ -782,6 +798,13 @@ public sealed class MainForm : Form
             int scope = (_chkGenInt.Checked ? 8 : 0) | (_chkGenNat.Checked ? 4 : 0) | (_chkGenReg.Checked ? 2 : 0) | (_chkGenUrb.Checked ? 1 : 0);
             _txtTmcOda.Text = TmcComposer.SystemGroups((int)_numGenLtn.Value, (int)_numGenSid.Value, scope, false, _cmbGenGap.SelectedIndex).Replace("\n", "\r\n");
         };
+        _btnNdwFetch.Click += async (_, _) => await TmcActionAsync(_btnNdwFetch, async () =>
+        {
+            var text = await _tmc.FetchNdwAsync(CancellationToken.None);
+            _txtTmcGroups.Text = text.Replace("\n", "\r\n");
+            Logger.Write("TMC", $"NDW opgehaald: {(text.Length == 0 ? 0 : text.Split('\n').Length)} bericht(en) in de lijst.");
+            return true;
+        });
         _btnTmcSend.Click += async (_, _) => await TmcActionAsync(_btnTmcSend, () => _tmc.SendTmcAsync(null, CancellationToken.None));
         _btnTmcClear.Click += async (_, _) => await TmcActionAsync(_btnTmcClear, () => _tmc.ClearAsync(CancellationToken.None));
         _btnTmcOda.Click += async (_, _) => await TmcActionAsync(_btnTmcOda, () => _tmc.SendOdaAsync(CancellationToken.None));

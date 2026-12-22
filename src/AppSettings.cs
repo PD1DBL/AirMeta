@@ -78,6 +78,9 @@ public sealed class AppSettings
     public string TmcOdaGroups { get; set; } = "";              // optioneel: ODA-groepen (bijv. 3A met de TMC-AID) voor de free-format buffer
     public string TmcFilePath { get; set; } = "";               // optioneel: bestand van de TMC-dataprovider; wijzigingen worden automatisch doorgestuurd
     public bool TmcAutoOnStart { get; set; } = false;
+    public bool TmcNdw { get; set; } = false;                   // bij Start elke minuut actuele NDW-meldingen omzetten en versturen
+    public int TmcNdwMax { get; set; } = 16;                    // veel encoders hebben een buffer van 16 groepen
+    public string TmcNdwRoads { get; set; } = "";               // bijv. "A12, A4"; leeg = alle wegen
     public string Slogans { get; set; } = "";
 
     // --- Einde van de plaat ---

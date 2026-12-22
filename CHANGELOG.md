@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0
+- TMC: echte meldingen uit de open data van NDW (CC0). Haalt het actuele beeld en de veiligheidsmeldingen op en zet ongevallen, files, pechgevallen, voorwerpen en afsluitingen om naar 8A-groepen met de locatiecodes uit de melding (VILD-tabel). Wegfilter en maximum aantal; handmatig als voorbeeld, of bij Start elke minuut. De gebeurteniscode, richting en omvang worden afgeleid en zijn een benadering. Getest met live NDW-data en teruggedecodeerd met redsea; nog niet op een C04 of autoradio.
+
 ## 1.2.0
 - TMC: testgenerator voor ontvangerontwikkeling. Stelt een 8A-groep samen (gebeurteniscode, locatie, richting, omvang, duur, omleiding) en de 3A-systeemgroepen (LTN, service-ID, bereik, tussenruimte). Alleen één-groepsberichten, geen versleuteling. De groepen zijn terug te decoderen met de open-source decoder redsea; nog niet op een C04 of een autoradio getest.
 
