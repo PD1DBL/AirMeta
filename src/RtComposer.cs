@@ -60,11 +60,25 @@ public static class RtComposer
         truncated = true;
         // 1e keuze: prefix laten vallen
         if (core.Length <= max) return core;
-        // 2e keuze: afkappen op woordgrens
-        var cut = core[..max];
+        // 2e keuze: lange artiestenlijst inkorten (laatste artiest(en) vallen weg) zodat de titel zichtbaar blijft
+        if (a.Length > 0 && t.Length > 0)
+        {
+            var shorter = a;
+            while (shorter.Contains(", "))
+            {
+                shorter = shorter[..shorter.LastIndexOf(", ")];
+                var c2 = shorter + sep + t;
+                if (c2.Length <= max) return c2;
+            }
+            core = shorter + sep + t;                       // alleen de eerste artiest; past dit nog niet, dan hieronder afkappen
+        }
+        // 3e keuze: afkappen op woordgrens, zonder hangend scheidingsteken
+        var cut = core.Length <= max ? core : core[..max];
         int sp = cut.LastIndexOf(' ');
-        if (sp > max * 6 / 10) cut = cut[..sp];
-        return cut.TrimEnd();
+        if (cut.Length == max && core.Length > max && sp > max * 6 / 10) cut = cut[..sp];
+        cut = cut.TrimEnd();
+        while (cut.Length > 0 && (cut[^1] == '-' || cut[^1] == ',' || cut[^1] == '&')) cut = cut[..^1].TrimEnd();
+        return cut;
     }
 
     public const int LineWidth = 32;

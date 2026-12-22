@@ -5,6 +5,9 @@ namespace AirMeta;
 
 public enum ConnState { Offline, Connecting, Connected, Fault }
 
+/// <summary>De andere kant sloot de verbinding (EOF) tijdens het wachten op een antwoord.</summary>
+public sealed class PeerClosedException : IOException { public PeerClosedException() : base("Verbinding door encoder gesloten.") { } }
+
 public interface IOutputChannel : IDisposable
 {
     ConnState State { get; }
@@ -80,11 +83,13 @@ public sealed class TcpChannel : IOutputChannel
         {
             for (int attempt = 0; ; attempt++)
             {
+                bool fresh = false;
+                var replies = new List<string>();
                 try
                 {
-                    if (!IsConnected) await ConnectCoreAsync(host, port, ct);
+                    if (!IsConnected) { await ConnectCoreAsync(host, port, ct); fresh = true; }
                     DrainUnsolicited();
-                    var replies = new List<string>();
+                    replies.Clear();
                     foreach (var line in lines)
                     {
                         var bytes = Encoding.Latin1.GetBytes(line + terminator);
@@ -92,6 +97,13 @@ public sealed class TcpChannel : IOutputChannel
                         await _ns.FlushAsync(ct);
                         replies.Add(await ReadReplyAsync(ackTimeoutMs, ct));
                     }
+                    return replies;
+                }
+                catch (PeerClosedException) when (fresh && !ct.IsCancellationRequested)
+                {
+                    // Net verbonden en de encoder sluit direct na ons commando: geen dode sessie, dus niet opnieuw sturen.
+                    CloseCore(); SetState(ConnState.Offline, "gesloten door encoder");
+                    while (replies.Count < lines.Count) replies.Add("");
                     return replies;
                 }
                 catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException && !ct.IsCancellationRequested)
@@ -128,7 +140,7 @@ public sealed class TcpChannel : IOutputChannel
             while (true)
             {
                 int n = await _ns.ReadAsync(buf, cts.Token);
-                if (n == 0) throw new IOException("Verbinding door encoder gesloten.");
+                if (n == 0) throw new PeerClosedException();
                 sb.Append(Encoding.Latin1.GetString(buf, 0, n));
                 if (!_ns.DataAvailable) { await Task.Delay(40, ct); if (!_ns.DataAvailable) break; }
             }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1
+- Fix: een encoder die de verbinding direct na elk commando sluit, werd elke seconde opnieuw verbonden en kreeg dezelfde RT steeds opnieuw (en gaf uiteindelijk een time-out). Nu wordt er in dat geval alleen verbonden als er een nieuwe RT is, en wordt er na een net opgebouwde verbinding niet opnieuw verstuurd.
+- Mislukt verzenden wordt met oplopende wachttijd herhaald (3 s tot maximaal 60 s) in plaats van elke 3 s.
+- Lange artiestenlijst: de laatste artiesten vallen weg zodat de titel zichtbaar blijft; er blijft geen hangend scheidingsteken aan het eind over.
+
 ## 1.0.0
 - Eerste publieke versie. Persoonlijke standaardwaarden verwijderd: lege prefix, eindtekst en fallbacktekst en een lege, uitgeschakelde eerste uitgang (geen IP-adres meer in de code). Bestaande instellingen blijven ongewijzigd.
 - Workflow bouwt bij een tag `v*` de EXE en zet hem op de GitHub Releases-pagina (maakt de Release aan, of voegt de EXE toe aan een bestaande).

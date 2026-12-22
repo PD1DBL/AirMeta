@@ -11,6 +11,9 @@ public sealed class OutputRuntime : IDisposable
     public DateTime NextConnect = DateTime.MinValue;
     public int Backoff = 2;
     public bool WarnedUnverified;
+    public DateTime? ConnectedAt;                 // sinds wanneer de huidige verbinding bestaat (voor het herkennen van een encoder die direct sluit)
+    public bool Lazy;                             // encoder sluit de verbinding direct: alleen verbinden als er een nieuwe RT is
+    public int SendFailures;
 
     public OutputRuntime(OutputProfile p)
     {
@@ -320,8 +323,8 @@ public sealed class BridgeEngine : IDisposable
                 if (clear) { o.LastKey = key; continue; }
                 Error("no-template-" + p.Name, $"[{p.Name}] geen commando-template ingesteld."); o.RetryAfter = DateTime.UtcNow.AddSeconds(30); continue;
             }
-            if (await SendToAsync(o, tpl, text, artist, title, durS, ct)) { o.LastKey = key; o.LastSent = shownAs ?? text; anyOk = true; }
-            else o.RetryAfter = DateTime.UtcNow.AddSeconds(3);
+            if (await SendToAsync(o, tpl, text, artist, title, durS, ct)) { o.LastKey = key; o.LastSent = shownAs ?? text; o.SendFailures = 0; o.ConnectedAt ??= DateTime.UtcNow; anyOk = true; }
+            else { o.SendFailures++; o.RetryAfter = DateTime.UtcNow.AddSeconds(Math.Min(60, 3 * Math.Pow(2, Math.Min(o.SendFailures - 1, 5)))); }
         }
         if (anyOk) { LastSent = shownAs ?? text; SentChanged?.Invoke(LastSent); }
         return anyOk;
@@ -352,7 +355,7 @@ public sealed class BridgeEngine : IDisposable
     static string Printable(string s) => s.Replace("\r", "\\r").Replace("\n", "\\n");
 
     // ================= verbindingen onderhouden =================
-    async Task KeepAliveAsync(CancellationToken ct)
+    internal async Task KeepAliveAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
         {
@@ -364,12 +367,22 @@ public sealed class BridgeEngine : IDisposable
                 {
                     if (p.Enabled && p.ProtocolVerified)
                     {
-                        if (!o.Channel.IsConnected && DateTime.UtcNow >= o.NextConnect)
+                        var now = DateTime.UtcNow;
+                        if (o.Channel.IsConnected) o.ConnectedAt ??= now;
+                        else if (o.ConnectedAt is { } since)
+                        {
+                            // de verbinding is weg: heeft de encoder hem direct na het verbinden/verzenden gesloten?
+                            bool quick = (now - since).TotalSeconds < 10; o.ConnectedAt = null;
+                            if (quick && !o.Lazy) Logger.Write("WARN", $"[{p.Name}] de encoder sluit de verbinding direct na het verzenden. Er wordt voortaan alleen verbonden als er een nieuwe RT is.");
+                            o.Lazy = quick;
+                        }
+                        if (!o.Channel.IsConnected && !o.Lazy && now >= o.NextConnect)
                         {
                             try
                             {
                                 await o.Channel.ConnectAsync(p.Host.Trim(), p.Port, ct);
                                 Logger.Write("NET", $"[{p.Name}] verbonden met {p.Host}:{p.Port}");
+                                o.ConnectedAt = DateTime.UtcNow;
                                 o.LastKey = null; o.Backoff = 2;           // na reconnect/encoderrestart huidige RT opnieuw sturen
                             }
                             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }

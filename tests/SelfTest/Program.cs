@@ -208,4 +208,57 @@ resp = await hc.GetAsync($"http://127.0.0.1:{hp}/clear?token=geheim"); Eq("http-
 hcts.Cancel(); try { await ht; } catch { }
 lock (gate) Eq("http-updates", "H-T|P-Q|leeg", string.Join("|", upd.Select(u => u is null ? "leeg" : u.Artist + "-" + u.Title)));
 
+// ---------- encoder die de verbinding direct sluit (geen hamering) ----------
+{
+    var l = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0); l.Start();
+    int conns = 0; var osGot = new List<string>();
+    var acc = Task.Run(async () =>
+    {
+        while (true)
+        {
+            System.Net.Sockets.TcpClient c;
+            try { c = await l.AcceptTcpClientAsync(); } catch { return; }
+            Interlocked.Increment(ref conns);
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    var buf = new byte[512]; int n = await c.GetStream().ReadAsync(buf);
+                    if (n > 0) lock (osGot) osGot.Add(Encoding.ASCII.GetString(buf, 0, n).Trim());
+                } catch { }
+                c.Close();                                 // one-shot: sluit direct na het commando, geen antwoord
+            });
+        }
+    });
+    var os = new AppSettings { Prefix = "", EndSwitchSeconds = 0 };
+    os.Outputs.Add(new OutputProfile { Name = "ONESHOT", Host = "127.0.0.1", Port = ((IPEndPoint)l.LocalEndpoint).Port, ProtocolVerified = true, AckTimeoutMs = 300 });
+    using var oe = new BridgeEngine(os, sp);
+    using var octs = new CancellationTokenSource();
+    var keep = oe.KeepAliveAsync(octs.Token); var rotl = oe.RotationLoopAsync(octs.Token);
+    await oe.HandlePlaybackAsync(NowPlayingParser.Create("Abba", "Waterloo", 200000), octs.Token);
+    await Task.Delay(6500);
+    int c1 = Volatile.Read(ref conns);
+    await oe.HandlePlaybackAsync(NowPlayingParser.Create("Queen", "Bohemian Rhapsody", 200000), octs.Token);
+    await Task.Delay(2500);
+    int c2 = Volatile.Read(ref conns);
+    octs.Cancel(); try { await keep; } catch { } try { await rotl; } catch { } l.Stop();
+    Eq("oneshot-weinig-verbindingen", true, c1 <= 2);
+    Eq("oneshot-nieuwe-rt-wordt-verstuurd", true, c2 > c1 && c2 <= c1 + 2);
+    List<string> g2; lock (osGot) g2 = osGot.ToList();
+    Eq("oneshot-eerste-tekst", true, g2.Contains("DYNRT=Abba - Waterloo"));
+    Eq("oneshot-tweede-tekst", true, g2.Contains("DYNRT=Queen - Bohemian Rhapsody"));
+    Eq("oneshot-geen-herhaling", true, g2.Count(x => x == "DYNRT=Abba - Waterloo") <= 2);
+}
+
+// ---------- lange artiestenlijst: titel blijft zichtbaar ----------
+{
+    var ls = new AppSettings { Prefix = "", MaxRtLength = 24 };
+    Eq("artiestenlijst-inkorten", "Artist A - Title", RtComposer.Compose(ls, "Artist A, Artist B, Artist C", "Title", out _));
+    var big = new AppSettings { Prefix = "" };
+    var rt = RtComposer.Compose(big, "Seamus Haji, Stephen Granville, DJ Spen, Michele Chiavarini", "Race Of Survival - DJ Spen Michele Chiavarini Praise Party Mix", out _);
+    Eq("lange-lijst-titel-zichtbaar", true, rt.Contains("Race Of Survival") && rt.Length <= 64);
+    var one = RtComposer.Compose(new AppSettings { Prefix = "" }, new string('A', 60), "Titel", out _);
+    Eq("geen-hangend-scheidingsteken", false, one.EndsWith("-") || one.EndsWith(" "));
+}
+
 Console.WriteLine(fail == 0 ? "ALLES OK" : $"{fail} FOUTEN"); return fail;
