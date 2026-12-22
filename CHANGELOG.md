@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0
+- Nieuw: pagina **TMC**. Stuurt TMC-berichten (RDS-TMC, groep 8A) via UECP (MEC 30) naar een UECP-poort van de encoder, met optioneel de ODA-groepen (MEC 24, bijv. 3A met de TMC-AID). Cyclisch (de buffer wordt vervangen) of eenmalig, met aantal transmissies en urgentievlag, handmatig, bij Start of vanuit een bronbestand van de TMC-dataprovider (wijzigingen worden elke 5 s doorgestuurd). Verzenden staat uit tot je het aanvinkt, en het is niet mogelijk om naar de ASCII-poort van een uitgang te sturen. AirMeta stelt TMC-berichten zelf niet samen. De UECP-frames (framing, CRC, byte-stuffing, MEC 30 en MEC 24) zijn getest tegen de voorbeeldframes uit de UECP-specificatie en uit de handleiding van een andere encoder; het is nog niet op een echte C04 geprobeerd.
+- Fix: het wachten op een antwoord van de encoder annuleerde de lees-actie, en dat breekt de TCP-verbinding af. Bij een encoder die niets terugstuurt (zoals Port AS) kostte elke verzending daardoor een nieuwe verbinding. De verbinding blijft nu open zolang de encoder hem niet zelf sluit.
+
 ## 1.0.2
 - Fix: een `&` in artiest of titel (bijv. "Nice & Slow") verdween in het venster doordat WinForms het als sneltoets las. De uitgezonden RT was al goed; alleen de weergave klopte niet.
 - De melding bij een verbroken sessie noemt geen specifiek apparaat (C04) meer.

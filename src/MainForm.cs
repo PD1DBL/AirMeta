@@ -32,6 +32,14 @@ public sealed class MainForm : Form
     readonly CheckBox _chkRotate = new(), _chkTwoLine = new();
     readonly TextBox _txtLine1 = new(), _txtLine2 = new();
     readonly ComboBox _cmbPause = new();
+    // TMC
+    readonly TextBox _txtTmcHost = new(), _txtTmcGroups = new(), _txtTmcOda = new(), _txtTmcFile = new();
+    readonly NumericUpDown _numTmcPort = new(), _numTmcSite = new(), _numTmcEnc = new(), _numTmcRepeats = new();
+    readonly ComboBox _cmbTmcTransport = new(), _cmbTmcMode = new();
+    readonly CheckBox _chkTmcConfirm = new(), _chkTmcUrgent = new(), _chkTmcAuto = new();
+    readonly Button _btnTmcSend = Btn("Nu versturen"), _btnTmcClear = Btn("Buffer wissen"), _btnTmcOda = Btn("ODA-groepen versturen"), _btnTmcBrowse = Btn("…");
+    readonly Label _lblTmcInfo = new();
+    readonly TmcService _tmc;
     // uitgangen
     readonly ListView _outputs = new();
     readonly Button _btnAdd = Btn("Toevoegen"), _btnEdit = Btn("Bewerken"), _btnToggle = Btn("Aan/uit"), _btnDel = Btn("Verwijderen");
@@ -56,6 +64,7 @@ public sealed class MainForm : Form
 
         _spotify = new SpotifyService(_s);
         _engine = new BridgeEngine(_s, _spotify);
+        _tmc = new TmcService(_s);
 
         _startHidden = startHidden || _s.StartMinimized;
         _saveTimer = new System.Windows.Forms.Timer { Interval = 800 };
@@ -101,7 +110,7 @@ public sealed class MainForm : Form
         if (!_s.AutoStart) return;
         ApplyFromUi();
         if (_s.Source == SourceKind.File && string.IsNullOrWhiteSpace(_s.FilePath)) { Logger.Write("ERR", "Automatisch starten: geen bronbestand ingesteld."); return; }
-        _engine.Start(); RefreshState();
+        _engine.Start(); _tmc.Start(); RefreshState();
     }
 
     static string ExePath => Environment.ProcessPath ?? "";
@@ -136,7 +145,7 @@ public sealed class MainForm : Form
         Icon = _icoStopped;
         var menu = new ContextMenuStrip();
         menu.Items.Add("Openen", null, (_, _) => ShowFromTray());
-        _miStartStop = new ToolStripMenuItem("Start", null, (_, _) => { if (_engine.Running) _engine.Stop(); else { ApplyFromUi(); _engine.Start(); } RefreshState(); });
+        _miStartStop = new ToolStripMenuItem("Start", null, (_, _) => { if (_engine.Running) { _engine.Stop(); _tmc.Stop(); } else { ApplyFromUi(); _engine.Start(); _tmc.Start(); } RefreshState(); });
         menu.Items.Add(_miStartStop);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Afsluiten", null, (_, _) => { _exiting = true; Close(); });
@@ -184,6 +193,17 @@ public sealed class MainForm : Form
 
         // ----- invoervelden: vlak en donker
         foreach (var tb in new[] { _txtLine1, _txtLine2, _txtClientId, _txtFile, _txtToken, _txtPrefix, _txtSep, _txtEndText, _txtSlogans, _txtFallback }) { tb.BackColor = Field; tb.ForeColor = Fg; tb.BorderStyle = BorderStyle.FixedSingle; }
+        foreach (var tb in new[] { _txtTmcHost, _txtTmcGroups, _txtTmcOda, _txtTmcFile }) { tb.BackColor = Field; tb.ForeColor = Fg; tb.BorderStyle = BorderStyle.FixedSingle; }
+        foreach (var n in new[] { _numTmcPort, _numTmcSite, _numTmcEnc, _numTmcRepeats }) { n.BackColor = Field; n.ForeColor = Fg; n.BorderStyle = BorderStyle.FixedSingle; }
+        foreach (var c in new[] { _cmbTmcTransport, _cmbTmcMode }) { c.DropDownStyle = ComboBoxStyle.DropDownList; c.FlatStyle = FlatStyle.Flat; c.BackColor = Field; c.ForeColor = Fg; }
+        _numTmcPort.Minimum = 0; _numTmcPort.Maximum = 65535; _numTmcSite.Minimum = 0; _numTmcSite.Maximum = 1023; _numTmcEnc.Minimum = 0; _numTmcEnc.Maximum = 63; _numTmcRepeats.Minimum = 1; _numTmcRepeats.Maximum = 15;
+        _cmbTmcTransport.Items.AddRange(new object[] { "TCP", "UDP" });
+        _cmbTmcMode.Items.AddRange(new object[] { "Cyclisch: de encoder herhaalt de berichten", "Eenmalig: elk bericht een aantal keer" });
+        foreach (var tb in new[] { _txtTmcGroups, _txtTmcOda }) { tb.Multiline = true; tb.AcceptsReturn = true; tb.ScrollBars = ScrollBars.Vertical; tb.Font = new Font("Consolas", 10f); tb.WordWrap = false; }
+        _txtTmcGroups.Height = 130; _txtTmcOda.Height = 64;
+        _chkTmcConfirm.Text = "Verzenden toestaan (zonder dit stuurt AirMeta geen TMC)"; _chkTmcUrgent.Text = "Extreem urgent"; _chkTmcAuto.Text = "Bij Start de berichten automatisch naar de encoder sturen";
+        foreach (var c in new[] { _chkTmcConfirm, _chkTmcUrgent, _chkTmcAuto }) { c.AutoSize = true; c.ForeColor = Fg; c.Margin = new Padding(0, 4, 0, 4); }
+        _lblTmcInfo.AutoSize = true; _lblTmcInfo.ForeColor = Dim; _lblTmcInfo.MaximumSize = new Size(640, 0);
         foreach (var n in new[] { _numPoll, _numHttpPort, _numNetPort, _numTrackSec, _numSloganSec, _numLine2Sec, _numEndSec, _numStartDelay }) { n.BackColor = Field; n.ForeColor = Fg; n.BorderStyle = BorderStyle.FixedSingle; }
         foreach (var c in new[] { _cmbSource, _cmbPause }) { c.DropDownStyle = ComboBoxStyle.DropDownList; c.FlatStyle = FlatStyle.Flat; c.BackColor = Field; c.ForeColor = Fg; }
         _numPoll.Minimum = 2; _numPoll.Maximum = 120;
@@ -213,8 +233,8 @@ public sealed class MainForm : Form
         _log.BorderStyle = BorderStyle.None; _log.Font = new Font("Consolas", 9.5f); _log.WordWrap = false; _log.HideSelection = false;
 
         // ----- pagina's
-        _pages.Add(OverviewPage()); _pages.Add(SourcePage()); _pages.Add(OutputsPage()); _pages.Add(RadioTextPage()); _pages.Add(PreviewPage()); _pages.Add(SystemPage());
-        var titles = new[] { "Overzicht", "Bron", "Uitgangen", "RadioText", "Voorvertoning", "Systeem" };
+        _pages.Add(OverviewPage()); _pages.Add(SourcePage()); _pages.Add(OutputsPage()); _pages.Add(RadioTextPage()); _pages.Add(TmcPage()); _pages.Add(PreviewPage()); _pages.Add(SystemPage());
+        var titles = new[] { "Overzicht", "Bron", "Uitgangen", "RadioText", "TMC", "Voorvertoning", "Systeem" };
 
         var content = new Panel { Dock = DockStyle.Fill, Padding = new Padding(24, 8, 24, 20), BackColor = Bg };
         foreach (var pg in _pages) { pg.Visible = false; content.Controls.Add(pg); }
@@ -407,6 +427,38 @@ public sealed class MainForm : Form
         return ScrollPage(Card("Opbouw", build), Card("Einde van de plaat", end), Card("Rotatie", rot), Card("Pauze", pause));
     }
 
+    Panel TmcPage()
+    {
+        var conn = Rows();
+        Row(conn, "IP-adres encoder", _txtTmcHost, 220); Row(conn, "UECP-poort", _numTmcPort, 90); Row(conn, "Transport", _cmbTmcTransport, 90);
+        Row(conn, "Site-adres (0 = alle)", _numTmcSite, 90); Row(conn, "Encoder-adres (0 = alle)", _numTmcEnc, 90);
+        Wide(conn, _chkTmcConfirm);
+        conn.Controls.Add(Hint("TMC gaat via een UECP-poort van de encoder, niet via Port AS (dat is de ASCII-poort van RadioText). Volgens de 2wcom-datasheet accepteert de encoder UECP op vier IP-poorten: stel in ARCOS Config een van de extra poorten in en vul die hier in. Welke poort dat is en of die TCP of UDP gebruikt, hangt van jouw instelling af."), 0, conn.RowCount++);
+        conn.SetColumnSpan(conn.GetControlFromPosition(0, conn.RowCount - 1)!, 2);
+
+        var msg = Rows();
+        Row(msg, "Verzendwijze", _cmbTmcMode, 320); Row(msg, "Aantal transmissies", _numTmcRepeats, 90); Wide(msg, _chkTmcUrgent);
+        Row(msg, "Berichten (8A-groepen)", _txtTmcGroups, 420);
+        var file = new TableLayoutPanel { AutoSize = true, ColumnCount = 2 };
+        file.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); file.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        _txtTmcFile.Width = 340; _txtTmcFile.Margin = new Padding(0, 4, 8, 4); file.Controls.Add(_txtTmcFile, 0, 0); file.Controls.Add(_btnTmcBrowse, 1, 0);
+        Row(msg, "Bronbestand (optioneel)", file);
+        Wide(msg, _chkTmcAuto);
+        msg.Controls.Add(Hint("Eén bericht per regel: blok 2 (5 bits), blok 3 en blok 4 in hex, bijvoorbeeld '8A: 07 C801 4689' (# begint commentaar). AirMeta stelt TMC-berichten niet zelf samen: die komen van je TMC-dataprovider. Met een bronbestand worden wijzigingen elke 5 seconden doorgestuurd, een leeg bestand maakt de buffer leeg. Cyclisch vervangt de hele lijst in de encoder."), 0, msg.RowCount++);
+        msg.SetColumnSpan(msg.GetControlFromPosition(0, msg.RowCount - 1)!, 2);
+
+        var oda = Rows();
+        Row(oda, "ODA-groepen", _txtTmcOda, 420);
+        oda.Controls.Add(Hint("Optioneel. Alleen nodig als de encoder de TMC-aankondiging (groep 3A met de TMC-AID) niet zelf uitzendt. Eén groep per regel: type, blok 2, blok 3, blok 4, bijvoorbeeld '3A: 10 0646 CD46'. De waarden komen van je TMC-dienst. De groep moet ook in de groepsvolgorde van de encoder staan."), 0, oda.RowCount++);
+        oda.SetColumnSpan(oda.GetControlFromPosition(0, oda.RowCount - 1)!, 2);
+
+        var act = new TableLayoutPanel { AutoSize = true, ColumnCount = 1 };
+        var f = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(640, 0) };
+        f.Controls.AddRange(new Control[] { _btnTmcSend, _btnTmcClear, _btnTmcOda });
+        act.Controls.Add(f); act.Controls.Add(_lblTmcInfo);
+        return ScrollPage(Card("Verbinding met de encoder (UECP)", conn), Card("TMC-berichten", msg), Card("ODA-groepen", oda), Card("Acties", act));
+    }
+
     Panel PreviewPage()
     {
         foreach (var tb in new[] { _simArtist, _simTitle }) { tb.BackColor = Field; tb.ForeColor = Fg; tb.BorderStyle = BorderStyle.FixedSingle; }
@@ -564,6 +616,19 @@ public sealed class MainForm : Form
         _cmbPause.SelectedIndex = (int)_s.OnPause; _txtFallback.Text = _s.FallbackText;
         _chkWinStart.Checked = _s.StartWithWindows; _chkMinimized.Checked = _s.StartMinimized; _chkAutoStart.Checked = _s.AutoStart;
         _chkCloseTray.Checked = _s.CloseToTray;
+        _txtTmcHost.Text = _s.TmcHost; _numTmcPort.Value = Math.Clamp(_s.TmcPort, 0, 65535); _cmbTmcTransport.SelectedIndex = (int)_s.TmcTransport;
+        _numTmcSite.Value = Math.Clamp(_s.TmcSite, 0, 1023); _numTmcEnc.Value = Math.Clamp(_s.TmcEncoder, 0, 63); _chkTmcConfirm.Checked = _s.TmcConfirmed;
+        _cmbTmcMode.SelectedIndex = (int)_s.TmcMode; _numTmcRepeats.Value = Math.Clamp(_s.TmcRepeats, 1, 15); _chkTmcUrgent.Checked = _s.TmcUrgent;
+        _txtTmcGroups.Text = _s.TmcGroups.Replace("\n", "\r\n"); _txtTmcOda.Text = _s.TmcOdaGroups.Replace("\n", "\r\n"); _txtTmcFile.Text = _s.TmcFilePath; _chkTmcAuto.Checked = _s.TmcAutoOnStart;
+        UpdateTmcInfo();
+    }
+
+    void UpdateTmcInfo()
+    {
+        var errs = new List<string>();
+        var n = TmcParser.ParseGroups(_txtTmcGroups.Text, errs).Count; var o = TmcParser.ParseOda(_txtTmcOda.Text, errs).Count;
+        _lblTmcInfo.Text = $"{n} bericht(en), {o} ODA-groep(en)" + (errs.Count > 0 ? "  –  " + errs[0] + (errs.Count > 1 ? $" (+{errs.Count - 1} meer)" : "") : "");
+        _lblTmcInfo.ForeColor = errs.Count > 0 ? Bad : Dim;
     }
 
     /// <summary>Wijziging door de gebruiker: instellingen overnemen en kort daarna automatisch opslaan.</summary>
@@ -571,7 +636,7 @@ public sealed class MainForm : Form
     {
         if (_loading) return;
         ApplyFromUi();
-        if (_pageTitles.Length > 0 && _pages.Count > 4 && _pages[4].Visible) RebuildSim();
+        { int pv = Array.IndexOf(_pageTitles, "Voorvertoning"); if (pv >= 0 && _pages.Count > pv && _pages[pv].Visible) RebuildSim(); }
         _saveTimer?.Stop(); _saveTimer?.Start();
     }
 
@@ -589,6 +654,10 @@ public sealed class MainForm : Form
         _s.OnPause = (PauseBehavior)Math.Max(0, _cmbPause.SelectedIndex); _s.FallbackText = _txtFallback.Text;
         _s.StartWithWindows = _chkWinStart.Checked; _s.StartMinimized = _chkMinimized.Checked; _s.AutoStart = _chkAutoStart.Checked;
         _s.CloseToTray = _chkCloseTray.Checked;
+        _s.TmcHost = _txtTmcHost.Text.Trim(); _s.TmcPort = (int)_numTmcPort.Value; _s.TmcTransport = (TransportKind)Math.Max(0, _cmbTmcTransport.SelectedIndex);
+        _s.TmcSite = (int)_numTmcSite.Value; _s.TmcEncoder = (int)_numTmcEnc.Value; _s.TmcConfirmed = _chkTmcConfirm.Checked;
+        _s.TmcMode = (TmcMode)Math.Max(0, _cmbTmcMode.SelectedIndex); _s.TmcRepeats = (int)_numTmcRepeats.Value; _s.TmcUrgent = _chkTmcUrgent.Checked;
+        _s.TmcGroups = _txtTmcGroups.Text.Replace("\r", ""); _s.TmcOdaGroups = _txtTmcOda.Text.Replace("\r", ""); _s.TmcFilePath = _txtTmcFile.Text.Trim(); _s.TmcAutoOnStart = _chkTmcAuto.Checked;
     }
 
     // ================= uitgangen =================
@@ -658,7 +727,8 @@ public sealed class MainForm : Form
         _engine.AuthLost += () => UI(RefreshState);
 
         foreach (var c in new Control[] { _txtPrefix, _txtSep, _txtLine1, _txtLine2 }) c.TextChanged += (_, _) => { Changed(); UpdatePreview(); };
-        foreach (var c in new Control[] { _txtClientId, _txtFile, _txtToken, _txtEndText, _txtSlogans, _txtFallback, _numPoll, _numHttpPort, _numNetPort, _numEndSec, _numStartDelay, _numTrackSec, _numSloganSec, _numLine2Sec, _chkRotate, _chkTwoLine, _chkListenAll, _cmbPause, _chkMinimized, _chkAutoStart, _chkCloseTray })
+        foreach (var c in new Control[] { _txtClientId, _txtFile, _txtToken, _txtEndText, _txtSlogans, _txtFallback, _numPoll, _numHttpPort, _numNetPort, _numEndSec, _numStartDelay, _numTrackSec, _numSloganSec, _numLine2Sec, _chkRotate, _chkTwoLine, _chkListenAll, _cmbPause, _chkMinimized, _chkAutoStart, _chkCloseTray,
+                                    _txtTmcHost, _txtTmcGroups, _txtTmcOda, _txtTmcFile, _numTmcPort, _numTmcSite, _numTmcEnc, _numTmcRepeats, _cmbTmcTransport, _cmbTmcMode, _chkTmcConfirm, _chkTmcUrgent, _chkTmcAuto })
         {
             switch (c)
             {
@@ -669,6 +739,20 @@ public sealed class MainForm : Form
             }
         }
         _cmbSource.SelectedIndexChanged += (_, _) => { Changed(); ShowSourceRows(); };
+        _txtTmcGroups.TextChanged += (_, _) => UpdateTmcInfo(); _txtTmcOda.TextChanged += (_, _) => UpdateTmcInfo();
+        _btnTmcBrowse.Click += (_, _) =>
+        {
+            using var d = new OpenFileDialog { Title = "Bestand van de TMC-dataprovider", CheckFileExists = false };
+            if (d.ShowDialog(this) == DialogResult.OK) _txtTmcFile.Text = d.FileName;
+        };
+        async Task TmcActionAsync(Button b, Func<Task<bool>> action)
+        {
+            ApplyFromUi(); b.Enabled = false;
+            try { await action(); } catch (Exception ex) { Logger.Write("ERR", $"[TMC] {ex.Message}"); } finally { b.Enabled = true; }
+        }
+        _btnTmcSend.Click += async (_, _) => await TmcActionAsync(_btnTmcSend, () => _tmc.SendTmcAsync(null, CancellationToken.None));
+        _btnTmcClear.Click += async (_, _) => await TmcActionAsync(_btnTmcClear, () => _tmc.ClearAsync(CancellationToken.None));
+        _btnTmcOda.Click += async (_, _) => await TmcActionAsync(_btnTmcOda, () => _tmc.SendOdaAsync(CancellationToken.None));
         _chkWinStart.CheckedChanged += (_, _) => { if (!_loading) { Changed(); SetWindowsStart(_chkWinStart.Checked); } };
         Resize += (_, _) => { if (WindowState == FormWindowState.Minimized && _s.CloseToTray) Hide(); };
 
@@ -680,10 +764,10 @@ public sealed class MainForm : Form
         _btnSpotify.Click += async (_, _) => await SpotifyClickAsync();
         _btnStart.Click += (_, _) =>
         {
-            if (_engine.Running) { _engine.Stop(); RefreshState(); return; }
+            if (_engine.Running) { _engine.Stop(); _tmc.Stop(); RefreshState(); return; }
             ApplyFromUi();
             if (_s.Source == SourceKind.File && string.IsNullOrWhiteSpace(_s.FilePath)) { Logger.Write("ERR", "Kies eerst een bronbestand."); ShowPage(1); return; }
-            _engine.Start(); RefreshState();
+            _engine.Start(); _tmc.Start(); RefreshState();
         };
 
         _btnCredits.Click += (_, _) => { using var d = new CreditsDialog(); d.ShowDialog(this); };
@@ -706,7 +790,7 @@ public sealed class MainForm : Form
         FormClosing += (_, e) =>
         {
             if (!_exiting && _s.CloseToTray && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; }
-            try { ApplyFromUi(); _s.Save(); _engine.Dispose(); if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
+            try { ApplyFromUi(); _s.Save(); _tmc.Dispose(); _engine.Dispose(); if (_tray is not null) { _tray.Visible = false; _tray.Dispose(); } } catch { }
         };
     }
 

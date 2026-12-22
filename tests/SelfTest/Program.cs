@@ -261,4 +261,152 @@ lock (gate) Eq("http-updates", "H-T|P-Q|leeg", string.Join("|", upd.Select(u => 
     Eq("geen-hangend-scheidingsteken", false, one.EndsWith("-") || one.EndsWith(" "));
 }
 
+// ---------- UECP: framing/CRC/MEC 30/MEC 24 tegen echte frames (Pira P132 handleiding §14.2.3) ----------
+{
+    static string FrameHex(byte sqc, byte[] msg) => Uecp.Hex(Uecp.BuildFrame(0, 0, sqc, msg));
+    var g1 = Convert.FromHexString("07C8014689");
+    Eq("uecp-tmc-1", "FE 00 00 D1 08 30 06 06 07 C8 01 46 89 94 54 FF", FrameHex(0xD1, Uecp.TmcAdd(Uecp.Buffer.Once, 3, false, new[] { g1 })));
+    Eq("uecp-tmc-2", "FE 00 00 D2 08 30 06 06 07 49 84 60 00 F2 5C FF", FrameHex(0xD2, Uecp.TmcAdd(Uecp.Buffer.Once, 3, false, new[] { Convert.FromHexString("0749846000") })));
+    Eq("uecp-tmc-3", "FE 00 00 D5 08 30 06 06 01 88 3D 1A 74 5F DC FF", FrameHex(0xD5, Uecp.TmcAdd(Uecp.Buffer.Once, 3, false, new[] { Convert.FromHexString("01883D1A74") })));
+    Eq("uecp-tmc-4", "FE 00 00 D7 08 30 06 06 02 8F 50 15 DD D3 6E FF", FrameHex(0xD7, Uecp.TmcAdd(Uecp.Buffer.Once, 3, false, new[] { Convert.FromHexString("028F5015DD") })));
+    Eq("uecp-tmc-5", "FE 00 00 DA 08 30 06 06 05 49 7C 80 00 A6 D5 FF", FrameHex(0xDA, Uecp.TmcAdd(Uecp.Buffer.Once, 3, false, new[] { Convert.FromHexString("05497C8000") })));
+    Eq("uecp-oda-3A-v0", "FE 00 00 D0 07 24 06 10 06 46 CD 46 B9 68 FF", FrameHex(0xD0, Uecp.FreeFormatGroup(3, false, Uecp.Buffer.Once, 0x10, 0x0646, 0xCD46)));
+    Eq("uecp-oda-3A-v1", "FE 00 00 D3 07 24 06 10 40 80 CD 46 49 7E FF", FrameHex(0xD3, Uecp.FreeFormatGroup(3, false, Uecp.Buffer.Once, 0x10, 0x4080, 0xCD46)));
+    // voorbeelden uit de UECP-specificatie zelf (§3.3.23 en §3.3.24)
+    Eq("uecp-spec-mec30", "30 0B 04 01 23 65 B0 E3 11 23 45 67 89",
+        Uecp.Hex(Uecp.TmcAdd(Uecp.Buffer.Once, 2, false, new[] { Convert.FromHexString("012365B0E3"), Convert.FromHexString("1123456789") })));
+    Eq("uecp-spec-mec24", "24 07 0C 00 00 AB DE", Uecp.Hex(Uecp.FreeFormatGroup(3, true, Uecp.Buffer.Once, 0x0C, 0x0000, 0xABDE)));
+    Eq("uecp-tmc-config-urgent-cyclic", 0xC6, (int)Uecp.TmcConfig(Uecp.Buffer.Cyclic, 3, true));
+    Eq("uecp-clear", "30 01 60", Uecp.Hex(Uecp.TmcClear()));
+    // byte-stuffing: FD/FE/FF in de payload worden FD 00 / FD 01 / FD 02 en de lengte (MFL) blijft die van het ongestuffte bericht
+    var stuffed = Uecp.BuildFrame(0, 0, 0x01, new byte[] { 0xFD, 0xFE, 0xFF });
+    Eq("uecp-stuffing", true, stuffed[0] == 0xFE && stuffed[^1] == 0xFF && stuffed.Skip(1).Take(stuffed.Length - 2).All(b => b != 0xFE && b != 0xFF) && stuffed.Length >= 12);
+    Eq("uecp-adres", "FE 04 03 01 00", Uecp.Hex(Uecp.BuildFrame(0x10, 0x03, 0x01, ReadOnlySpan<byte>.Empty)).Substring(0, 14));
+    // parser
+    var perr = new List<string>();
+    var pg = TmcParser.ParseGroups("# test\n8A: 07 C801 4689\n0749846000  # nog een\n\nXYZ\n3F00000000\n", perr);
+    Eq("tmc-parse-aantal", 2, pg.Count); Eq("tmc-parse-fouten", 2, perr.Count);
+    Eq("tmc-parse-inhoud", "07 C8 01 46 89", Uecp.Hex(pg[0]));
+    var oerr = new List<string>(); var og = TmcParser.ParseOda("3A: 10 0646 CD46\n3B: 0C 0000 ABDE\nfout\n", oerr);
+    Eq("oda-parse", "3A: 10 0646 CD46|3B: 0C 0000 ABDE", string.Join("|", og.Select(x => x.ToString()))); Eq("oda-parse-fouten", 1, oerr.Count);
+}
+
+// ---------- TMC-service tegen een nagebootste UECP-encoder ----------
+{
+    (int port, List<string> frames, Func<int> conns, Action closeAfterEach) UecpServer(bool closeAfterFrame)
+    {
+        var l = new TcpListener(IPAddress.Loopback, 0); l.Start();
+        var frames = new List<string>(); int conns = 0;
+        _ = Task.Run(async () =>
+        {
+            while (true)
+            {
+                TcpClient c; try { c = await l.AcceptTcpClientAsync(); } catch { return; }
+                Interlocked.Increment(ref conns);
+                _ = Task.Run(async () =>
+                {
+                    var ns = c.GetStream(); var buf = new byte[1024]; var cur = new List<byte>();
+                    try
+                    {
+                        while (true)
+                        {
+                            int n = await ns.ReadAsync(buf); if (n == 0) break;
+                            for (int i = 0; i < n; i++)
+                            {
+                                cur.Add(buf[i]);
+                                if (buf[i] == 0xFF) { lock (frames) frames.Add(Uecp.Hex(cur.ToArray())); cur.Clear(); if (closeAfterFrame) { c.Close(); return; } }
+                            }
+                        }
+                    } catch { }
+                    c.Close();
+                });
+            }
+        });
+        return (((IPEndPoint)l.LocalEndpoint).Port, frames, () => Volatile.Read(ref conns), () => { });
+    }
+    List<string> Fr(List<string> f) { lock (f) return f.ToList(); }
+    string Msg(byte sqc, string hexMsg) => Uecp.Hex(Uecp.BuildFrame(0, 0, sqc, Convert.FromHexString(hexMsg.Replace(" ", ""))));
+
+    var srv = UecpServer(false);
+    var tmcS = new AppSettings { TmcConfirmed = true, TmcHost = "127.0.0.1", TmcPort = srv.port, TmcMode = TmcMode.Cyclic, TmcRepeats = 3, TmcGroups = "8A: 07 C801 4689\n0749846000" };
+    using var tmc = new TmcService(tmcS);
+    using var tcts = new CancellationTokenSource();
+    Eq("tmc-cyclisch-ok", true, await tmc.SendTmcAsync(null, tcts.Token)); await Task.Delay(200);
+    Eq("tmc-cyclisch-frame", Msg(1, "30 01 60 30 0B 46 07 C8 01 46 89 07 49 84 60 00"), string.Join("|", Fr(srv.frames)));
+    tmcS.TmcMode = TmcMode.Once; tmcS.TmcUrgent = true;
+    Eq("tmc-eenmalig-ok", true, await tmc.SendTmcAsync("0749846000", tcts.Token)); await Task.Delay(200);
+    Eq("tmc-eenmalig-frame", Msg(2, "30 06 86 07 49 84 60 00"), Fr(srv.frames).Last());
+    Eq("tmc-wis", true, await tmc.ClearAsync(tcts.Token)); await Task.Delay(200);
+    Eq("tmc-wis-frame", Msg(3, "30 01 60"), Fr(srv.frames).Last());
+    Eq("tmc-lege-lijst-wist", true, await tmc.SendTmcAsync("# alles opgeheven\n", tcts.Token)); await Task.Delay(200);
+    Eq("tmc-lege-lijst-frame", Msg(4, "30 01 60"), Fr(srv.frames).Last());
+    tmcS.TmcOdaGroups = "3A: 10 0646 CD46\n3A: 10 4080 CD46";
+    Eq("tmc-oda-ok", true, await tmc.SendOdaAsync(tcts.Token)); await Task.Delay(200);
+    Eq("tmc-oda-frame", Msg(5, "24 06 60 00 00 00 00 24 06 50 06 46 CD 46 24 06 50 40 80 CD 46"), Fr(srv.frames).Last());
+    Eq("tmc-tcp-een-verbinding", 1, srv.conns());
+
+    // veel groepen: opgeknipt in meerdere berichten van maximaal 255 bytes
+    tmcS.TmcMode = TmcMode.Cyclic; tmcS.TmcUrgent = false;
+    var many = string.Join("\n", Enumerable.Range(0, 60).Select(i => "05497C" + i.ToString("X2") + "00"));
+    int before = Fr(srv.frames).Count;
+    Eq("tmc-veel-ok", true, await tmc.SendTmcAsync(many, tcts.Token)); await Task.Delay(300);
+    Eq("tmc-veel-twee-frames", 2, Fr(srv.frames).Count - before);
+
+    // veiligheid: niets versturen zonder 'verzenden toestaan', zonder host of naar de ASCII-poort van een uitgang
+    var srv2 = UecpServer(false);
+    var guard = new AppSettings { TmcConfirmed = false, TmcHost = "127.0.0.1", TmcPort = srv2.port, TmcGroups = "0749846000" };
+    using var tmcG = new TmcService(guard);
+    Eq("tmc-niet-bevestigd", false, await tmcG.SendTmcAsync(null, tcts.Token));
+    guard.TmcConfirmed = true; guard.Outputs.Add(new OutputProfile { Name = "ASCII", Host = "127.0.0.1", Port = srv2.port });
+    Eq("tmc-poort-van-uitgang", false, await tmcG.SendTmcAsync(null, tcts.Token));
+    guard.TmcGroups = "FF00000000";
+    guard.Outputs.Clear();
+    Eq("tmc-ongeldig-blok2", false, await tmcG.SendTmcAsync(null, tcts.Token));
+    await Task.Delay(200); Eq("tmc-guard-niets-verzonden", 0, Fr(srv2.frames).Count);
+
+    // encoder die de sessie na elk frame sluit: de service verbindt opnieuw
+    var srv3 = UecpServer(true);
+    var cs = new AppSettings { TmcConfirmed = true, TmcHost = "127.0.0.1", TmcPort = srv3.port, TmcGroups = "0749846000" };
+    using var tmcC = new TmcService(cs);
+    Eq("tmc-sluit-1", true, await tmcC.SendTmcAsync(null, tcts.Token)); await Task.Delay(150);
+    Eq("tmc-sluit-2", true, await tmcC.SendTmcAsync(null, tcts.Token)); await Task.Delay(150);
+    Eq("tmc-sluit-3", true, await tmcC.ClearAsync(tcts.Token)); await Task.Delay(150);
+    Eq("tmc-sluit-frames", 3, Fr(srv3.frames).Count); Eq("tmc-sluit-verbindingen", true, srv3.conns() >= 3);
+
+    // UDP
+    using var uls = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0)); int tmcUport = ((IPEndPoint)uls.Client.LocalEndPoint!).Port;
+    var us2 = new AppSettings { TmcConfirmed = true, TmcHost = "127.0.0.1", TmcPort = tmcUport, TmcTransport = TransportKind.Udp, TmcGroups = "0749846000", TmcAckMs = 100 };
+    using var tmcU = new TmcService(us2);
+    var rx = uls.ReceiveAsync();
+    Eq("tmc-udp-ok", true, await tmcU.SendTmcAsync(null, tcts.Token));
+    Eq("tmc-udp-frame", Msg(1, "30 01 60 30 06 46 07 49 84 60 00"), Uecp.Hex((await rx.WaitAsync(TimeSpan.FromSeconds(3))).Buffer));
+
+    // bronbestand: elke wijziging wordt doorgestuurd, een ongewijzigd bestand niet
+    var srv4 = UecpServer(false);
+    var tf = Path.Combine(Path.GetTempPath(), "airmeta-tmc-" + Guid.NewGuid().ToString("N") + ".txt");
+    File.WriteAllText(tf, "0749846000\n");
+    var fs = new AppSettings { TmcConfirmed = true, TmcHost = "127.0.0.1", TmcPort = srv4.port, TmcFilePath = tf };
+    using var tmcF = new TmcService(fs); tmcF.PollMs = 200;
+    using var tmcFcts = new CancellationTokenSource();
+    var floop = tmcF.RunAsync(tmcFcts.Token);
+    await Task.Delay(900); Eq("tmc-bestand-eerste", 1, Fr(srv4.frames).Count);
+    await Task.Delay(700); Eq("tmc-bestand-ongewijzigd", 1, Fr(srv4.frames).Count);
+    File.WriteAllText(tf, "0749846000\n05497C8000\n");
+    await Task.Delay(900); Eq("tmc-bestand-gewijzigd", 2, Fr(srv4.frames).Count);
+    Eq("tmc-bestand-inhoud", Msg(2, "30 01 60 30 0B 46 07 49 84 60 00 05 49 7C 80 00"), Fr(srv4.frames).Last());
+    tmcFcts.Cancel(); try { await floop; } catch { } File.Delete(tf);
+}
+
+// ---------- ASCII-kanaal: een stille encoder (geen antwoord, sluit niet) mag niet tot opnieuw verbinden leiden ----------
+{
+    var sl = new TcpListener(IPAddress.Loopback, 0); sl.Start(); int sconns = 0; var held = new List<TcpClient>();
+    _ = Task.Run(async () => { while (true) { TcpClient c; try { c = await sl.AcceptTcpClientAsync(); } catch { return; } Interlocked.Increment(ref sconns); lock (held) held.Add(c); } });
+    using var sch = new TcpChannel();
+    int sport = ((IPEndPoint)sl.LocalEndpoint).Port;
+    for (int i = 0; i < 4; i++) { await sch.SendAsync("127.0.0.1", sport, new[] { "DYNRT=test" + i }, "\r\n", 300, CancellationToken.None); await Task.Delay(100); }
+    Eq("ascii-stil-een-verbinding", 1, Volatile.Read(ref sconns));
+    Eq("ascii-stil-nog-verbonden", true, sch.IsConnected);
+    sl.Stop();
+}
+
 Console.WriteLine(fail == 0 ? "ALLES OK" : $"{fail} FOUTEN"); return fail;

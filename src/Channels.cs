@@ -18,6 +18,42 @@ public interface IOutputChannel : IDisposable
     void Disconnect();
 }
 
+/// <summary>
+/// Leest een eventueel antwoord van een TCP-verbinding zonder die te annuleren. Belangrijk: een geannuleerde ReadAsync
+/// (bijvoorbeeld via CancelAfter) breekt de socket af, waardoor elke verzending naar een encoder die niet antwoordt
+/// een nieuwe verbinding kostte. Daarom wordt hier gepolld.
+/// </summary>
+internal static class TcpReply
+{
+    public static async Task<(byte[] Data, bool PeerClosed)> ReadAsync(TcpClient tcp, int timeoutMs, CancellationToken ct)
+    {
+        var ms = new MemoryStream(); var buf = new byte[512];
+        var ns = tcp.GetStream();
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        int quiet = 0;
+        while (sw.ElapsedMilliseconds < timeoutMs)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (ns.DataAvailable)
+            {
+                int n = await ns.ReadAsync(buf, ct);            // er is al data: komt direct terug
+                if (n == 0) return (ms.ToArray(), true);
+                ms.Write(buf, 0, n); quiet = 0; continue;
+            }
+            if (PeerClosed(tcp)) return (ms.ToArray(), true);
+            if (ms.Length > 0 && ++quiet >= 2) break;            // antwoord compleet: twee keer 20 ms stilte
+            await Task.Delay(20, ct);
+        }
+        return (ms.ToArray(), false);
+    }
+
+    public static bool PeerClosed(TcpClient t)
+    {
+        try { var c = t.Client; return c is null || (c.Poll(0, SelectMode.SelectRead) && c.Available == 0); }
+        catch { return true; }
+    }
+}
+
 /// <summary>TCP-client naar een encoder/zender. Herverbindt op verzoek; gooit nooit onverwerkt door naar de UI-thread.</summary>
 public sealed class TcpChannel : IOutputChannel
 {
@@ -130,23 +166,10 @@ public sealed class TcpChannel : IOutputChannel
 
     async Task<string> ReadReplyAsync(int timeoutMs, CancellationToken ct)
     {
-        if (timeoutMs <= 0 || _ns is null) return "";
-        var sb = new StringBuilder();
-        var buf = new byte[512];
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        cts.CancelAfter(timeoutMs);
-        try
-        {
-            while (true)
-            {
-                int n = await _ns.ReadAsync(buf, cts.Token);
-                if (n == 0) throw new PeerClosedException();
-                sb.Append(Encoding.Latin1.GetString(buf, 0, n));
-                if (!_ns.DataAvailable) { await Task.Delay(40, ct); if (!_ns.DataAvailable) break; }
-            }
-        }
-        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { /* geen (meer) antwoord binnen time-out */ }
-        return sb.ToString().Trim();
+        if (timeoutMs <= 0 || _tcp is null) return "";
+        var (data, peerClosed) = await TcpReply.ReadAsync(_tcp, timeoutMs, ct);
+        if (peerClosed && data.Length == 0) throw new PeerClosedException();
+        return Encoding.Latin1.GetString(data).Trim();       // sloot de encoder na zijn antwoord, dan ziet IsConnected dat bij de volgende verzending
     }
 
     public void Disconnect()

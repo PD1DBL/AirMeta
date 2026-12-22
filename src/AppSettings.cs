@@ -61,6 +61,23 @@ public sealed class AppSettings
     public int SloganSeconds { get; set; } = 8;
     /// <summary>Twee regels: hoe lang elke wisseling van regel 2 (slogan) blijft staan.</summary>
     public int TwoLineSeconds { get; set; } = 10;
+
+    // --- TMC (RDS-TMC via UECP) ---
+    /// <summary>Pas na aanvinken wordt er iets naar de encoder gestuurd (bewuste keuze: dit zijn verkeersberichten voor navigatiesystemen).</summary>
+    public bool TmcConfirmed { get; set; } = false;
+    public string TmcHost { get; set; } = "";
+    public int TmcPort { get; set; } = 0;                       // een UECP-poort van de encoder (niet Port AS en niet de ARCOS-Config-poort 6666 als je daar ook mee werkt)
+    public TransportKind TmcTransport { get; set; } = TransportKind.Tcp;
+    public int TmcSite { get; set; } = 0;                       // UECP-siteadres 0..1023 (0 = alle sites)
+    public int TmcEncoder { get; set; } = 0;                    // UECP-encoderadres 0..63 (0 = alle encoders)
+    public TmcMode TmcMode { get; set; } = TmcMode.Cyclic;
+    public int TmcRepeats { get; set; } = 3;                    // aantal transmissies per bericht (1..15)
+    public bool TmcUrgent { get; set; } = false;
+    public int TmcAckMs { get; set; } = 500;
+    public string TmcGroups { get; set; } = "";                 // één 8A-set per regel: blok 2 (5 bits), blok 3, blok 4 in hex
+    public string TmcOdaGroups { get; set; } = "";              // optioneel: ODA-groepen (bijv. 3A met de TMC-AID) voor de free-format buffer
+    public string TmcFilePath { get; set; } = "";               // optioneel: bestand van de TMC-dataprovider; wijzigingen worden automatisch doorgestuurd
+    public bool TmcAutoOnStart { get; set; } = false;
     public string Slogans { get; set; } = "";
 
     // --- Einde van de plaat ---

@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>AirMeta</AssemblyName>
     <RootNamespace>AirMeta</RootNamespace>
-    <Version>1.0.2</Version>
+    <Version>1.1.0</Version>
     <Product>AirMeta</Product>
 
     <!-- Self-contained single-file win-x64: geen .NET nodig op de doel-pc -->
