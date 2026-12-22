@@ -35,9 +35,7 @@ Systeeminstellingen: [screenshot](docs/screenshots/systeem.png). In de screensho
 Herkende tekstformaten: `Artiest - Titel`, `Artiest|Titel`, JSON (`artist`/`title`/`text`/`duration`) en eenvoudige XML (`<artist>`/`<title>`). Leeg betekent: niet aan het afspelen. De HTTP- en netwerkbron luisteren standaard alleen op `127.0.0.1`. Er is één bron tegelijk actief.
 
 ### Playout-systemen (bijvoorbeeld OmniPlayer)
-OmniPlayer kan now-playing-gegevens als **data stream** uitsturen. AirMeta heeft geen OmniPlayer-specifieke koppeling, maar leest zulke gegevens in via de bron **Netwerk** (tekstregels via TCP of UDP). Stuurt een playout-systeem zijn now-playing liever als tekstbestand of HTTP-aanroep, dan werken de bronnen **Bestand** en **HTTP** op dezelfde manier.
-
-Zet in AirMeta de poort van de bron Netwerk gelijk aan de poort waarnaar de stream wordt gestuurd. Speelt er een nummer, dan verschijnt in het logboek een regel `Trackwissel: artiest - titel`. Staat die er niet, dan herkent AirMeta het formaat van de stream niet; zie [Herkende tekstformaten](#bronnen).
+Stuurt een playout-systeem zijn now-playing uit als tekstbestand, HTTP-aanroep of tekstregel via TCP/UDP, dan kan AirMeta dat inlezen met een van de bovenstaande bronnen.
 
 ## Uitgangen
 Je kunt meerdere uitgangen instellen: naam, host, poort, TCP of UDP, commando-template, terminator, ACK-timeout en een wis-commando. Elke ingeschakelde uitgang krijgt de RT; een uitgang die faalt blokkeert de andere niet.
