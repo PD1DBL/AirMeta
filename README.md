@@ -1,18 +1,18 @@
 # AirMeta
 
-**NL:** Windows-programma dat *now playing*-metadata uit een bron (Spotify, bestand, HTTP of netwerk) haalt en als **RadioText** naar één of meer RDS-encoders stuurt. Eén EXE, geen installatie, geen .NET, Python of command prompt nodig.
-**EN:** Windows app that reads now-playing metadata from a source (Spotify, file, HTTP or network text) and sends it as RDS RadioText to one or more RDS encoders over TCP/UDP. Single self-contained EXE, Dutch UI.
+Stuurt wat er nu speelt als **RadioText** naar je RDS-encoder. Eén programma: downloaden en openen, meer is er niet nodig. Geen installatie, geen .NET, geen Python en geen command prompt.
 
-Ontwikkeld voor een 2wcom C04 (Port AS). Per encoder stel je zelf het commando in; zie [Uitgangen](#uitgangen).
+**EN:** Windows app that reads now-playing metadata (Spotify, file, HTTP or network text) and sends it as RDS RadioText to your RDS encoder over TCP/UDP. Download the single EXE and run it. Dutch UI.
 
-## Snel starten
-1. Download `AirMeta.exe` onder *Releases* en start hem. Windows SmartScreen kan waarschuwen omdat de EXE niet is ondertekend: *Meer info → Toch uitvoeren*.
-2. **Bron:** kies een bron en stel hem in.
-3. **Uitgangen:** voeg je encoder toe (host, poort, commando-template) en vink *Protocol bevestigd* aan zodra je de commando's hebt gecontroleerd in de documentatie van je encoder.
-4. **RadioText:** stel prefix, rotatie en eindtekst in. Op **Voorvertoning** zie je wat er uitgezonden wordt, zonder iets te versturen.
-5. Klik rechtsboven op **Start**.
+## Gebruiken
+1. Download **`AirMeta.exe`** onder [Releases](../../releases/latest) (Windows 10 of 11, 64-bit).
+2. **Dubbelklik** op `AirMeta.exe`. Windows SmartScreen kan waarschuwen omdat de EXE niet is ondertekend: kies *Meer info → Toch uitvoeren*.
+3. Stel in het programma drie dingen in en klik op **Start**:
+   - **Bron:** waar de nummerinformatie vandaan komt.
+   - **Uitgangen:** je encoder (host, poort en commando). Vink *Protocol bevestigd* aan zodra je het commando hebt gecontroleerd in de documentatie van je encoder.
+   - **RadioText:** prefix, rotatie en eindtekst. Op **Voorvertoning** zie je wat er uitgezonden wordt, zonder iets te versturen.
 
-Instellingen worden automatisch opgeslagen in `%LOCALAPPDATA%\AirMeta\`.
+Instellingen worden automatisch bewaard in `%LOCALAPPDATA%\AirMeta\`. Ontwikkeld voor een 2wcom C04 (Port AS); zie [Uitgangen](#uitgangen) voor andere encoders.
 
 ## Bronnen
 | Bron | Werking |
