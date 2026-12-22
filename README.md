@@ -65,4 +65,4 @@ RID, self-contained en single-file staan in de `.csproj`. De GitHub Actions-work
 ## Bijdragen
 Meld bugs en werkende commando's per apparaat en firmware via *Issues*. Licentie: [MIT](LICENSE). Gebruik op eigen risico en test zorgvuldig met je eigen apparatuur voordat je live gaat.
 
-Ontwikkeld door PD1DBL (Luft Media).
+Ontwikkeld door PD1DBL.
