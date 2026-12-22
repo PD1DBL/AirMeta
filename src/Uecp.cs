@@ -145,3 +145,33 @@ public static class TmcParser
         return list;
     }
 }
+
+/// <summary>
+/// Stelt TMC-testgroepen samen (ALERT-C, voor het testen van ontvangers). De bitindeling is overgenomen uit de
+/// open-source decoder redsea (github.com/windytan/redsea, src/tmc) en daarmee terug te decoderen.
+/// Alleen berichten die in één 8A-groep passen; geen versleuteling.
+/// </summary>
+public static class TmcComposer
+{
+    /// <summary>Eén-groepsbericht als 10 hex-cijfers: blok 2 (T=0, F=1, duur), blok 3 (omleiding, richting, omvang, gebeurtenis), blok 4 (locatie).</summary>
+    public static string SingleGroup(int eventCode, int location, bool negativeDirection, int extent, int duration, bool diversion)
+    {
+        if (eventCode is < 1 or > 2047) throw new ArgumentOutOfRangeException(nameof(eventCode));
+        if (location is < 0 or > 0xFFFF) throw new ArgumentOutOfRangeException(nameof(location));
+        if (extent is < 0 or > 7) throw new ArgumentOutOfRangeException(nameof(extent));
+        if (duration is < 0 or > 7) throw new ArgumentOutOfRangeException(nameof(duration));
+        int block2 = 0x08 | duration;
+        int block3 = (diversion ? 0x8000 : 0) | (negativeDirection ? 0x4000 : 0) | (extent << 11) | eventCode;
+        return $"{block2:X2} {block3:X4} {location:X4}";
+    }
+
+    /// <summary>De twee 3A-groepen (ODA-AID CD46) die de ontvanger vertellen dat er TMC in 8A zit: variant 0 (LTN, bereik) en variant 1 (service-ID, tussenruimte).</summary>
+    public static string SystemGroups(int ltn, int sid, int scope, bool altFreqs, int gapCode)
+    {
+        if (ltn is < 1 or > 63) throw new ArgumentOutOfRangeException(nameof(ltn));      // 0 betekent versleuteld
+        if (sid is < 0 or > 63) throw new ArgumentOutOfRangeException(nameof(sid));
+        int v0 = (ltn << 6) | (altFreqs ? 0x20 : 0) | (scope & 0x0F);                     // scope: bit3 internationaal, 2 nationaal, 1 regionaal, 0 stedelijk
+        int v1 = 0x4000 | ((gapCode & 3) << 12) | (sid << 6);
+        return $"3A: 10 {v0:X4} CD46\n3A: 10 {v1:X4} CD46";                               // blok 2 = 10 hex: de toepassing zit in groep 8A
+    }
+}

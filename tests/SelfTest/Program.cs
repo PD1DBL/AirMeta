@@ -409,4 +409,11 @@ lock (gate) Eq("http-updates", "H-T|P-Q|leeg", string.Join("|", upd.Select(u => 
     sl.Stop();
 }
 
+// ---------- TMC-testgenerator ----------
+Eq("gen-8a", "09 5065 04D2", TmcComposer.SingleGroup(101, 1234, true, 2, 1, false));
+Eq("gen-8a-max", "0F BFFF FFFF", TmcComposer.SingleGroup(2047, 65535, false, 7, 7, true));
+Eq("gen-8a-parse", 1, TmcParser.ParseGroups("8A: " + TmcComposer.SingleGroup(101, 1234, true, 2, 1, false)).Count);
+Eq("gen-3a", "3A: 10 0646 CD46\n3A: 10 4080 CD46", TmcComposer.SystemGroups(25, 2, 6, false, 0));
+Eq("gen-3a-parse", 2, TmcParser.ParseOda(TmcComposer.SystemGroups(25, 2, 6, false, 0)).Count);
+
 Console.WriteLine(fail == 0 ? "ALLES OK" : $"{fail} FOUTEN"); return fail;

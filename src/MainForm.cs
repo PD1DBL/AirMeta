@@ -39,6 +39,11 @@ public sealed class MainForm : Form
     readonly CheckBox _chkTmcConfirm = new(), _chkTmcUrgent = new(), _chkTmcAuto = new();
     readonly Button _btnTmcSend = Btn("Nu versturen"), _btnTmcClear = Btn("Buffer wissen"), _btnTmcOda = Btn("ODA-groepen versturen"), _btnTmcBrowse = Btn("…");
     readonly Label _lblTmcInfo = new();
+    // TMC-testgenerator
+    readonly NumericUpDown _numGenEvent = new(), _numGenLoc = new(), _numGenExtent = new(), _numGenDur = new(), _numGenLtn = new(), _numGenSid = new();
+    readonly ComboBox _cmbGenDir = new(), _cmbGenGap = new();
+    readonly CheckBox _chkGenDiv = new(), _chkGenInt = new(), _chkGenNat = new(), _chkGenReg = new(), _chkGenUrb = new();
+    readonly Button _btnGenAdd = Btn("Toevoegen aan berichten"), _btnGenOda = Btn("ODA-groepen invullen");
     readonly TmcService _tmc;
     // uitgangen
     readonly ListView _outputs = new();
@@ -203,6 +208,14 @@ public sealed class MainForm : Form
         _txtTmcGroups.Height = 130; _txtTmcOda.Height = 64;
         _chkTmcConfirm.Text = "Verzenden toestaan (zonder dit stuurt AirMeta geen TMC)"; _chkTmcUrgent.Text = "Extreem urgent"; _chkTmcAuto.Text = "Bij Start de berichten automatisch naar de encoder sturen";
         foreach (var c in new[] { _chkTmcConfirm, _chkTmcUrgent, _chkTmcAuto }) { c.AutoSize = true; c.ForeColor = Fg; c.Margin = new Padding(0, 4, 0, 4); }
+        foreach (var n in new[] { _numGenEvent, _numGenLoc, _numGenExtent, _numGenDur, _numGenLtn, _numGenSid }) { n.BackColor = Field; n.ForeColor = Fg; n.BorderStyle = BorderStyle.FixedSingle; }
+        foreach (var c in new[] { _cmbGenDir, _cmbGenGap }) { c.DropDownStyle = ComboBoxStyle.DropDownList; c.FlatStyle = FlatStyle.Flat; c.BackColor = Field; c.ForeColor = Fg; }
+        _numGenEvent.Minimum = 1; _numGenEvent.Maximum = 2047; _numGenEvent.Value = 101; _numGenLoc.Minimum = 0; _numGenLoc.Maximum = 65535; _numGenExtent.Maximum = 7; _numGenDur.Maximum = 7;
+        _numGenLtn.Minimum = 1; _numGenLtn.Maximum = 63; _numGenSid.Maximum = 63;
+        _cmbGenDir.Items.AddRange(new object[] { "Positief", "Negatief" }); _cmbGenDir.SelectedIndex = 0;
+        _cmbGenGap.Items.AddRange(new object[] { "3 groepen", "5 groepen", "8 groepen", "11 groepen" }); _cmbGenGap.SelectedIndex = 0;
+        _chkGenDiv.Text = "Omleiding geadviseerd"; _chkGenInt.Text = "Internationaal"; _chkGenNat.Text = "Nationaal"; _chkGenReg.Text = "Regionaal"; _chkGenUrb.Text = "Stedelijk"; _chkGenNat.Checked = true; _chkGenReg.Checked = true;
+        foreach (var c in new[] { _chkGenDiv, _chkGenInt, _chkGenNat, _chkGenReg, _chkGenUrb }) { c.AutoSize = true; c.ForeColor = Fg; c.Margin = new Padding(0, 4, 12, 4); }
         _lblTmcInfo.AutoSize = true; _lblTmcInfo.ForeColor = Dim; _lblTmcInfo.MaximumSize = new Size(640, 0);
         foreach (var n in new[] { _numPoll, _numHttpPort, _numNetPort, _numTrackSec, _numSloganSec, _numLine2Sec, _numEndSec, _numStartDelay }) { n.BackColor = Field; n.ForeColor = Fg; n.BorderStyle = BorderStyle.FixedSingle; }
         foreach (var c in new[] { _cmbSource, _cmbPause }) { c.DropDownStyle = ComboBoxStyle.DropDownList; c.FlatStyle = FlatStyle.Flat; c.BackColor = Field; c.ForeColor = Fg; }
@@ -447,6 +460,18 @@ public sealed class MainForm : Form
         msg.Controls.Add(Hint("Eén bericht per regel: blok 2 (5 bits), blok 3 en blok 4 in hex, bijvoorbeeld '8A: 07 C801 4689' (# begint commentaar). AirMeta stelt TMC-berichten niet zelf samen: die komen van je TMC-dataprovider. Met een bronbestand worden wijzigingen elke 5 seconden doorgestuurd, een leeg bestand maakt de buffer leeg. Cyclisch vervangt de hele lijst in de encoder."), 0, msg.RowCount++);
         msg.SetColumnSpan(msg.GetControlFromPosition(0, msg.RowCount - 1)!, 2);
 
+        var gen = Rows();
+        Row(gen, "Gebeurteniscode (1-2047)", _numGenEvent, 90); Row(gen, "Locatiecode", _numGenLoc, 90); Row(gen, "Richting", _cmbGenDir, 120);
+        Row(gen, "Omvang (0-7)", _numGenExtent, 90); Row(gen, "Duur (0-7)", _numGenDur, 90); Wide(gen, _chkGenDiv); Wide(gen, _btnGenAdd);
+        gen.Controls.Add(Hint("Voor het testen van ontvangers. Maakt één 8A-groep (geen meergroepsberichten, geen versleuteling). De ontvanger toont een plaatsnaam alleen als de locatiecode in zijn eigen locatietabel met hetzelfde LTN staat. Gebruik testsignalen alleen via kabel of in een afgeschermde opstelling, niet via een antenne."), 0, gen.RowCount++);
+        gen.SetColumnSpan(gen.GetControlFromPosition(0, gen.RowCount - 1)!, 2);
+
+        var sys = Rows();
+        Row(sys, "Locatietabel (LTN)", _numGenLtn, 90); Row(sys, "Service-ID (SID)", _numGenSid, 90); Row(sys, "Tussenruimte", _cmbGenGap, 140);
+        var scope = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        scope.Controls.AddRange(new Control[] { _chkGenInt, _chkGenNat, _chkGenReg, _chkGenUrb });
+        Row(sys, "Bereik", scope); Wide(sys, _btnGenOda);
+
         var oda = Rows();
         Row(oda, "ODA-groepen", _txtTmcOda, 420);
         oda.Controls.Add(Hint("Optioneel. Alleen nodig als de encoder de TMC-aankondiging (groep 3A met de TMC-AID) niet zelf uitzendt. Eén groep per regel: type, blok 2, blok 3, blok 4, bijvoorbeeld '3A: 10 0646 CD46'. De waarden komen van je TMC-dienst. De groep moet ook in de groepsvolgorde van de encoder staan."), 0, oda.RowCount++);
@@ -456,7 +481,7 @@ public sealed class MainForm : Form
         var f = new FlowLayoutPanel { AutoSize = true, WrapContents = true, MaximumSize = new Size(640, 0) };
         f.Controls.AddRange(new Control[] { _btnTmcSend, _btnTmcClear, _btnTmcOda });
         act.Controls.Add(f); act.Controls.Add(_lblTmcInfo);
-        return ScrollPage(Card("Verbinding met de encoder (UECP)", conn), Card("TMC-berichten", msg), Card("ODA-groepen", oda), Card("Acties", act));
+        return ScrollPage(Card("Verbinding met de encoder (UECP)", conn), Card("Testbericht samenstellen", gen), Card("TMC-berichten", msg), Card("Systeemgroepen 3A", sys), Card("ODA-groepen", oda), Card("Acties", act));
     }
 
     Panel PreviewPage()
@@ -750,6 +775,13 @@ public sealed class MainForm : Form
             ApplyFromUi(); b.Enabled = false;
             try { await action(); } catch (Exception ex) { Logger.Write("ERR", $"[TMC] {ex.Message}"); } finally { b.Enabled = true; }
         }
+        static void AppendLine(TextBox tb, string line) => tb.Text = (tb.Text.TrimEnd().Length > 0 ? tb.Text.TrimEnd() + "\r\n" : "") + line;
+        _btnGenAdd.Click += (_, _) => AppendLine(_txtTmcGroups, "8A: " + TmcComposer.SingleGroup((int)_numGenEvent.Value, (int)_numGenLoc.Value, _cmbGenDir.SelectedIndex == 1, (int)_numGenExtent.Value, (int)_numGenDur.Value, _chkGenDiv.Checked));
+        _btnGenOda.Click += (_, _) =>
+        {
+            int scope = (_chkGenInt.Checked ? 8 : 0) | (_chkGenNat.Checked ? 4 : 0) | (_chkGenReg.Checked ? 2 : 0) | (_chkGenUrb.Checked ? 1 : 0);
+            _txtTmcOda.Text = TmcComposer.SystemGroups((int)_numGenLtn.Value, (int)_numGenSid.Value, scope, false, _cmbGenGap.SelectedIndex).Replace("\n", "\r\n");
+        };
         _btnTmcSend.Click += async (_, _) => await TmcActionAsync(_btnTmcSend, () => _tmc.SendTmcAsync(null, CancellationToken.None));
         _btnTmcClear.Click += async (_, _) => await TmcActionAsync(_btnTmcClear, () => _tmc.ClearAsync(CancellationToken.None));
         _btnTmcOda.Click += async (_, _) => await TmcActionAsync(_btnTmcOda, () => _tmc.SendOdaAsync(CancellationToken.None));
