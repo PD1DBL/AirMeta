@@ -1,7 +1,7 @@
 # Changelog
 
 ## 1.5.0
-- RT+ (ODA 4BD7, groep 11A): artiest en titel worden als aparte velden aangewezen in de RT, via UECP. Aan te zetten op de pagina RadioText. De 3A-aankondiging deelt de buffer met TMC en wordt samen opgebouwd. Getest met een nagebootste encoder en teruggedecodeerd met redsea; nog niet op een C04.
+- RT+ (ODA 4BD7, groep 11A): artiest en titel worden als aparte velden aangewezen in de RT, via UECP. Aan te zetten op de pagina RadioText. De 3A-aankondiging deelt de buffer met TMC en wordt samen opgebouwd. Getest met een nagebootste encoder en teruggedecodeerd met redsea; daarna door de gebruiker met succes getest op een 2wcom C04.
 
 ## 1.4.0
 - README bijgewerkt. RadioText, TA en TMC zijn inmiddels door de gebruiker met succes getest op een 2wcom C04.

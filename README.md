@@ -1,8 +1,8 @@
 # AirMeta
 
-Stuurt wat er nu speelt als **RadioText** naar je RDS-encoder, schakelt **TA** vanuit de playout en maakt **TMC**-testberichten. Eén programma: downloaden en openen, meer is er niet nodig. Geen installatie, geen .NET, geen Python en geen command prompt.
+Stuurt wat er nu speelt als **RadioText** naar je RDS-encoder, stuurt **RT+** mee, schakelt **TA** vanuit de playout en maakt **TMC**-testberichten. Eén programma: downloaden en openen, meer is er niet nodig. Geen installatie, geen .NET, geen Python en geen command prompt.
 
-**EN:** Windows app that reads now-playing metadata (Spotify, file, HTTP or network text) and sends it as RDS RadioText to your RDS encoder over TCP/UDP. It can also switch TA from playout keywords and send RDS-TMC test messages via UECP. Download the single EXE and run it. Dutch UI.
+**EN:** Windows app that reads now-playing metadata (Spotify, file, HTTP or network text) and sends it as RDS RadioText to your RDS encoder over TCP/UDP. It can also add RT+ tags, switch TA from playout keywords and send RDS-TMC test messages via UECP. Download the single EXE and run it. Dutch UI.
 
 ## Gebruiken
 1. Download **[`AirMeta.exe`](../../raw/main/dist/AirMeta.exe)** (Windows 10 of 11, 64-bit, ongeveer 68 MB).
@@ -12,7 +12,7 @@ Stuurt wat er nu speelt als **RadioText** naar je RDS-encoder, schakelt **TA** v
    - **Uitgangen:** je encoder (host, poort en commando). Vink *Protocol bevestigd* aan zodra je het commando hebt gecontroleerd in de documentatie van je encoder.
    - **RadioText:** prefix, rotatie en eindtekst. Op **Voorvertoning** zie je wat er uitgezonden wordt, zonder iets te versturen.
 
-Instellingen worden automatisch bewaard in `%LOCALAPPDATA%\AirMeta\`. Getest met een 2wcom C04: RadioText via Port AS, TA en TMC via een UECP-poort. Zie [Uitgangen](#uitgangen) en [TA en TMC](#ta-en-tmc).
+Instellingen worden automatisch bewaard in `%LOCALAPPDATA%\AirMeta\`. Getest met een 2wcom C04: RadioText via Port AS; RT+, TA en TMC via een UECP-poort. Zie [Uitgangen](#uitgangen) en [TA en TMC](#ta-en-tmc).
 
 ## Screenshots
 | | |
@@ -42,13 +42,22 @@ Je kunt meerdere uitgangen instellen: naam, host, poort, TCP of UDP, commando-te
 Placeholders in de template: `{text} {artist} {title} {duration_s}`, één commando per regel. De standaardtemplate `DYNRT={text}` werkt op de 2wcom C04 via Port AS; voor andere apparaten en firmware kan het commando anders zijn.
 Een uitgang verstuurt pas als hij is ingeschakeld én *Protocol bevestigd* is aangevinkt.
 
+## RT+
+RT+ wijst in de RadioText aan welk deel de artiest is en welk deel de titel, zodat ontvangers die RT+ ondersteunen ze los kunnen herkennen. Het staat standaard **uit**.
+
+1. Vul op de pagina **TMC** het IP-adres en de UECP-poort van de encoder in.
+2. Zet `11A` en `3A` in de groepsvolgorde van de actieve dataset, bijvoorbeeld `0A, 2A, 11A, 0A, 2A, 3A, 4A`.
+3. Vink op de pagina **RadioText** *RT+ meesturen* aan en druk op **Start**.
+
+De commando-template moet `{text}` ongewijzigd versturen (zoals `DYNRT={text}`), anders kloppen de posities niet.
+
 ## TA en TMC
 Deze functies gaan via **UECP** en gebruiken een eigen poort, niet de ASCII-poort van RadioText. Op de C04: zet in ARCOS Config bij *Connection → Add. TCP and UDP Ports* een extra poort (bijvoorbeeld `6671`) en vul die in AirMeta in op de pagina **TMC**, met het IP-adres van de encoder.
 
 | Functie | Poort (voorbeeld) | Protocol |
 |---|---|---|
 | RadioText | 6670 (Port AS) | ASCII |
-| TA en TMC | 6671 | UECP |
+| RT+, TA en TMC | 6671 | UECP |
 
 **TA (verkeersbericht):** vink *TA automatisch aan zetten* aan en druk op **Start**. Staat een trefwoord (standaard onder meer `ANWB`, `Traffic`, `Verkeer`) als heel woord in artiest of titel, dan gaan TA en TP aan. TA gaat weer uit bij het volgende item, pauze, Stop, afsluiten of na de maximale duur. Je playout moet het verkeersbericht als now-playing item uitsturen.
 
@@ -71,7 +80,7 @@ TMC-berichten komen rechtstreeks in navigatiesystemen. Gebruik deze functie alle
 - Er wordt alleen verzonden als de tekst verandert; na een herverbinding wordt de huidige RT opnieuw gestuurd.
 
 ## Beperkingen
-- **Protocol:** RadioText gaat via een instelbare commando-template (standaard `DYNRT={text}`); TA en TMC via UECP. Controleer de instellingen altijd met je eigen encoder en ontvanger voordat je live gaat.
+- **Protocol:** RadioText gaat via een instelbare commando-template (standaard `DYNRT={text}`); RT+, TA en TMC via UECP. Controleer de instellingen altijd met je eigen encoder en ontvanger voordat je live gaat.
 - **TMC:** alleen berichten van één groep, zonder versleuteling.
 - **Spotify** geeft de playback van één account, niet de uitzendvolgorde of de FM-audio, en gebruik voor publieke uitzending is volgens de Spotify-voorwaarden niet toegestaan. Gebruik voor uitzendingen liever een playout-bron (bestand, HTTP of netwerk).
 - **Timing:** wat op FM te horen is loopt achter op de bron, en RDS-ontvangers werken RT traag bij.
@@ -92,7 +101,7 @@ dotnet publish AirMeta.csproj -c Release -o publish
 RID, self-contained en single-file staan in de `.csproj`. De GitHub Actions-workflow `build` bouwt de EXE op `windows-latest` en levert hem als artifact. Vanaf Linux of macOS is de Microsoft-SDK met WindowsDesktop-targets nodig, niet de distro-SDK.
 
 **Tests**
-`tests/SelfTest` is een console-test voor de logica: RT-compositie, bronformaten, migratie van instellingen, TCP/UDP-kanalen (incl. herverbinden), meerdere uitgangen, rotatie, einde van de plaat, pauze, de bestands- en HTTP-bron, UECP-frames, TMC, TA en de NDW-omzetting. De GUI wordt niet geautomatiseerd getest.
+`tests/SelfTest` is een console-test voor de logica: RT-compositie, bronformaten, migratie van instellingen, TCP/UDP-kanalen (incl. herverbinden), meerdere uitgangen, rotatie, einde van de plaat, pauze, de bestands- en HTTP-bron, UECP-frames, RT+, TMC, TA en de NDW-omzetting. De GUI wordt niet geautomatiseerd getest.
 
 </details>
 
