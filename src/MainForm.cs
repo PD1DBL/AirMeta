@@ -957,9 +957,15 @@ public sealed class MainForm : Form
     void AppendLog(DateTime t, string level, string msg)
     {
         var color = level switch { "ERR" => Bad, "WARN" => Accent, "TX" => Ok, "TRACK" => Color.FromArgb(0x7C, 0xC4, 0xFF), _ => Fg };
+        if (_log.Lines.Length > 2000)
+        {
+            // Wissen in een alleen-lezen veld weigert Windows met een systeemgeluid; daarom heel even schrijfbaar.
+            _log.ReadOnly = false;
+            _log.Select(0, _log.GetFirstCharIndexFromLine(500)); _log.SelectedText = "";
+            _log.ReadOnly = true;
+        }
         _log.SelectionStart = _log.TextLength; _log.SelectionLength = 0; _log.SelectionColor = color;
         _log.AppendText($"{t:HH:mm:ss} [{level,-5}] {msg}\n");
-        if (_log.Lines.Length > 2000) { _log.Select(0, _log.GetFirstCharIndexFromLine(500)); _log.SelectedText = ""; }
         _log.ScrollToCaret();
     }
 

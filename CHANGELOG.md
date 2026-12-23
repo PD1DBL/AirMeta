@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.1
+- Fix: na ongeveer 2000 regels in het logboek klonk bij elke nieuwe regel een Windows-geluid, doordat het opruimen van oude regels in het alleen-lezen veld werd geweigerd.
+
 ## 1.5.0
 - RT+ (ODA 4BD7, groep 11A): artiest en titel worden als aparte velden aangewezen in de RT, via UECP. Aan te zetten op de pagina RadioText. De 3A-aankondiging deelt de buffer met TMC en wordt samen opgebouwd. Getest met een nagebootste encoder en teruggedecodeerd met redsea; daarna door de gebruiker met succes getest op een 2wcom C04.
 
