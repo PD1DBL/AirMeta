@@ -170,17 +170,38 @@ public sealed class TmcService : IDisposable
         if (Check() is { } why) { Logger.Write("ERR", $"[TMC] {why}"); return false; }
 
         await _op.WaitAsync(ct);
-        try
-        {
-            var elements = new List<byte[]>();
-            foreach (var key in groups.Select(g => (g.GroupType, g.VersionB)).Distinct())   // eerst per groeptype de buffer leegmaken: zo stapelt een herhaalde verzending niet op
-                elements.Add(Uecp.FreeFormatGroup(key.GroupType, key.VersionB, Uecp.Buffer.RemoveAll, 0, 0, 0));
-            foreach (var g in groups)
-                elements.Add(Uecp.FreeFormatGroup(g.GroupType, g.VersionB, Uecp.Buffer.Cyclic, g.Block2, g.Block3, g.Block4));
-            bool ok = true; int i = 0;
-            foreach (var msg in Pack(elements)) ok &= await SendMessageAsync(msg, $"ODA-groepen ({groups.Count})" + (++i > 1 ? $" deel {i}" : ""), ct);
-            return ok;
-        }
+        try { return await SendOdaBufferAsync(groups, _s.RtPlusEnabled, ct); }
+        finally { _op.Release(); }
+    }
+
+    /// <summary>
+    /// TMC en RT+ delen de 3A-buffer van de encoder. Daarom wordt die altijd in zijn geheel opnieuw opgebouwd,
+    /// anders wist de een de aankondiging van de ander.
+    /// </summary>
+    async Task<bool> SendOdaBufferAsync(List<OdaGroup> tmcGroups, bool rtPlus, CancellationToken ct, params byte[][] extra)
+    {
+        var groups = new List<OdaGroup>(tmcGroups);
+        if (rtPlus) groups.Add(RtPlusService.Announcement);
+        var elements = new List<byte[]>();
+        foreach (var key in groups.Select(g => (g.GroupType, g.VersionB)).Append((3, false)).Distinct())   // eerst leegmaken: zo stapelt een herhaalde verzending niet op
+            elements.Add(Uecp.FreeFormatGroup(key.Item1, key.Item2, Uecp.Buffer.RemoveAll, 0, 0, 0));
+        foreach (var g in groups)
+            elements.Add(Uecp.FreeFormatGroup(g.GroupType, g.VersionB, Uecp.Buffer.Cyclic, g.Block2, g.Block3, g.Block4));
+        elements.AddRange(extra);
+        bool ok = true; int i = 0;
+        foreach (var msg in Pack(elements)) ok &= await SendMessageAsync(msg, (rtPlus || extra.Length > 0 ? "ODA/RT+" : "ODA-groepen") + $" ({groups.Count})" + (++i > 1 ? $" deel {i}" : ""), ct);
+        return ok;
+    }
+
+    /// <summary>RT+ tags (groep 11A) plus de 3A-aankondiging. null = RT+ weer uit de encoder halen.</summary>
+    public async Task<bool> SetRtPlusAsync((int B2, int B3, int B4)? tags, CancellationToken ct)
+    {
+        if (CheckConnection() is { } why) { Logger.Write("ERR", $"[RT+] {why}"); return false; }
+        var tmc = _s.TmcConfirmed ? TmcParser.ParseOda(_s.TmcOdaGroups, new List<string>()) : new List<OdaGroup>();
+        var extra = new List<byte[]> { Uecp.FreeFormatGroup(11, false, Uecp.Buffer.RemoveAll, 0, 0, 0) };
+        if (tags is { } t) extra.Add(Uecp.FreeFormatGroup(11, false, Uecp.Buffer.Cyclic, t.B2, t.B3, t.B4));
+        await _op.WaitAsync(ct);
+        try { return await SendOdaBufferAsync(tmc, tags is not null, ct, extra.ToArray()); }
         finally { _op.Release(); }
     }
 

@@ -7,7 +7,7 @@
     <RootNamespace>DblMeta.Bridge</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/RtComposer.cs;../../src/ProtocolFormatter.cs;../../src/Channels.cs;../../src/Logger.cs;../../src/AppSettings.cs;../../src/BridgeEngine.cs;../../src/SpotifyService.cs;../../src/Sources.cs;../../src/RtSimulator.cs;../../src/Uecp.cs;../../src/TmcService.cs;../../src/NdwTmc.cs;../../src/TaService.cs" />
+    <Compile Include="../../src/RtComposer.cs;../../src/ProtocolFormatter.cs;../../src/Channels.cs;../../src/Logger.cs;../../src/AppSettings.cs;../../src/BridgeEngine.cs;../../src/SpotifyService.cs;../../src/Sources.cs;../../src/RtSimulator.cs;../../src/Uecp.cs;../../src/TmcService.cs;../../src/NdwTmc.cs;../../src/TaService.cs;../../src/RtPlusService.cs" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
   </ItemGroup>
 </Project>

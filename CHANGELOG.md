@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.0
+- RT+ (ODA 4BD7, groep 11A): artiest en titel worden als aparte velden aangewezen in de RT, via UECP. Aan te zetten op de pagina RadioText. De 3A-aankondiging deelt de buffer met TMC en wordt samen opgebouwd. Getest met een nagebootste encoder en teruggedecodeerd met redsea; nog niet op een C04.
+
 ## 1.4.0
 - README bijgewerkt. RadioText, TA en TMC zijn inmiddels door de gebruiker met succes getest op een 2wcom C04.
 - TA (Traffic Announcement) vanuit de playout: staat een trefwoord (standaard ANWB, Traffic, Verkeer, Verkeersinfo, Verkeersinformatie) als heel woord in artiest of titel, dan gaat TA aan via UECP (MEC 03), en weer uit bij het volgende item, pauze, Stop, afsluiten of na de maximale duur (180 s). Standaard uitgeschakeld. Getest met een nagebootste encoder.

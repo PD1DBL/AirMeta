@@ -79,6 +79,7 @@ public sealed class AppSettings
     public string TmcFilePath { get; set; } = "";               // optioneel: bestand van de TMC-dataprovider; wijzigingen worden automatisch doorgestuurd
     public bool TmcAutoOnStart { get; set; } = false;
     // --- TA (Traffic Announcement), via dezelfde UECP-verbinding ---
+    public bool RtPlusEnabled { get; set; } = false;              // RT+ via de UECP-verbinding
     public bool TaEnabled { get; set; } = false;
     public string TaKeywords { get; set; } = "ANWB, Traffic, Verkeer, Verkeersinfo, Verkeersinformatie";
     public bool TaTp { get; set; } = true;                      // TA werkt alleen samen met TP; het UECP-commando zet beide

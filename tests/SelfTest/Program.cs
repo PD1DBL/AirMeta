@@ -484,4 +484,38 @@ Eq("gen-3a-parse", 2, TmcParser.ParseOda(TmcComposer.SystemGroups(25, 2, 6, fals
     l.Dispose();
 }
 
+// ---------- RT+ ----------
+{
+    var tg = RtPlusService.Tags("Onair: Artiest X - Titel Y", "Artiest X", "Titel Y", "Onair:", true);
+    static string Dec((int B2, int B3, int B4) g)
+    {
+        int c1 = ((g.B2 & 7) << 3) | (g.B3 >> 13), s1 = (g.B3 >> 7) & 63, l1 = ((g.B3 >> 1) & 63) + 1;
+        int c2 = ((g.B3 & 1) << 5) | (g.B4 >> 11), s2 = (g.B4 >> 5) & 63, l2 = (g.B4 & 31) + 1;
+        return $"{(g.B2 >> 4) & 1}{(g.B2 >> 3) & 1} {c1}:{s1}+{l1} {c2}:{s2}+{l2}";
+    }
+    Eq("rtp-tags", "11 4:7+9 1:19+7", Dec(tg));
+    Eq("rtp-slogan", "00 0:0+1 0:0+1", Dec(RtPlusService.Tags("Jouw slogan", "Jouw slogan", "", "", false)));
+    Eq("rtp-ingekort", "01 1:12+9 4:0+9", Dec(RtPlusService.Tags("Artiest X - Lange Tit", "Artiest X, Nog Iemand", "Lange Titel Die Niet Past", "", false)));
+
+    var rtpGot = new List<(int, int, int)?>();
+    var rtpSet = new AppSettings { RtPlusEnabled = true, Prefix = "Onair:" };
+    using var rp = new RtPlusService(rtpSet, (g, _) => { lock (rtpGot) rtpGot.Add(g); return Task.FromResult(true); });
+    rp.Start(); await Task.Delay(400); Eq("rtp-niets-zonder-rt", 0, rtpGot.Count);
+    rp.OnRt("Onair: A - Een", "A", "Een"); await Task.Delay(400);
+    rp.OnRt("Slogan", "Slogan", ""); await Task.Delay(400);
+    rp.OnRt("Onair: A - Een", "A", "Een"); await Task.Delay(400);
+    rp.OnRt("Onair: B - Twee", "B", "Twee"); await Task.Delay(400);
+    rp.Stop();
+    lock (rtpGot) Eq("rtp-volgorde", "11,10-off,11,01,null", string.Join(",", rtpGot.Select(g => g is { } v ? (((v.Item1 >> 4) & 1) + "" + ((v.Item1 >> 3) & 1)) + (((v.Item1 >> 3) & 1) == 0 ? "-off" : "") : "null")));
+
+    var lu = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+    var rpCfg = new AppSettings { TmcHost = "127.0.0.1", TmcPort = ((IPEndPoint)lu.Client.LocalEndPoint!).Port, TmcTransport = TransportKind.Udp, TmcAckMs = 0 };
+    using var rpTmc = new TmcService(rpCfg);
+    var rrx = lu.ReceiveAsync();
+    Eq("rtp-frame-ok", true, await rpTmc.SetRtPlusAsync((0x1C, 0x1234, 0x5678), CancellationToken.None));
+    Eq("rtp-frame", Uecp.Hex(Uecp.BuildFrame(0, 0, 1, Convert.FromHexString("24066000000000" + "24065600004BD7" + "24166000000000" + "24165C12345678"))),
+        Uecp.Hex((await rrx.WaitAsync(TimeSpan.FromSeconds(3))).Buffer));
+    lu.Dispose();
+}
+
 Console.WriteLine(fail == 0 ? "ALLES OK" : $"{fail} FOUTEN"); return fail;

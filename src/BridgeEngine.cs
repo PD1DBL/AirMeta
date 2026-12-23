@@ -54,6 +54,8 @@ public sealed class BridgeEngine : IDisposable
     public event Action<PlaybackInfo?>? PlaybackChanged;
     public event Action<string>? PreviewChanged;
     public event Action<string>? SentChanged;
+    /// <summary>De verzonden RT met de artiest en titel die erin zitten (titel leeg bij slogan, eigen tekst of fallback). Voor RT+.</summary>
+    public event Action<string, string, string>? RtSent;
     public event Action? OutputsChanged;
     public event Action? AuthLost;
 
@@ -326,7 +328,7 @@ public sealed class BridgeEngine : IDisposable
             if (await SendToAsync(o, tpl, text, artist, title, durS, ct)) { o.LastKey = key; o.LastSent = shownAs ?? text; o.SendFailures = 0; o.ConnectedAt ??= DateTime.UtcNow; anyOk = true; }
             else { o.SendFailures++; o.RetryAfter = DateTime.UtcNow.AddSeconds(Math.Min(60, 3 * Math.Pow(2, Math.Min(o.SendFailures - 1, 5)))); }
         }
-        if (anyOk) { LastSent = shownAs ?? text; SentChanged?.Invoke(LastSent); }
+        if (anyOk) { LastSent = shownAs ?? text; SentChanged?.Invoke(LastSent); RtSent?.Invoke(clear ? "" : text, artist, clear ? "" : title); }
         return anyOk;
     }
 
