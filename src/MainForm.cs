@@ -35,7 +35,7 @@ public sealed class MainForm : Form
     // stationsprofielen
     readonly ComboBox _cmbStation = new();
     readonly TextBox _txtStName = new();
-    readonly NumericUpDown _numStDataset = new();
+    readonly NumericUpDown _numStDataset = new(), _numMpxPort = new();
     readonly ComboBox _cmbStMpx = new();
     readonly Button _btnStAdd = Btn("Nieuw (kopie)"), _btnStDel = Btn("Verwijderen");
     bool _switching;
@@ -329,6 +329,7 @@ public sealed class MainForm : Form
         _cmbStMpx.DropDownStyle = ComboBoxStyle.DropDownList; _cmbStMpx.FlatStyle = FlatStyle.Flat; _cmbStMpx.BackColor = Field; _cmbStMpx.ForeColor = Fg;
         _cmbStMpx.Items.AddRange(new object[] { "Niet schakelen", "MPX Input 1", "MPX Input 2" });
         _txtStName.BackColor = Field; _txtStName.ForeColor = Fg; _txtStName.BorderStyle = BorderStyle.FixedSingle;
+        _numMpxPort.BackColor = Field; _numMpxPort.ForeColor = Fg; _numMpxPort.BorderStyle = BorderStyle.FixedSingle; _numMpxPort.Minimum = 1; _numMpxPort.Maximum = 65535;
         _numStDataset.BackColor = Field; _numStDataset.ForeColor = Fg; _numStDataset.BorderStyle = BorderStyle.FixedSingle; _numStDataset.Maximum = 253;
         _txtNdwRoads.BackColor = Field; _txtNdwRoads.ForeColor = Fg; _txtNdwRoads.BorderStyle = BorderStyle.FixedSingle;
         _numNdwMax.BackColor = Field; _numNdwMax.ForeColor = Fg; _numNdwMax.BorderStyle = BorderStyle.FixedSingle; _numNdwMax.Minimum = 1; _numNdwMax.Maximum = 200;
@@ -580,7 +581,7 @@ public sealed class MainForm : Form
     Panel TmcPage()
     {
         var conn = Rows();
-        Row(conn, "IP-adres encoder", _txtTmcHost, 220); Row(conn, "UECP-poort", _numTmcPort, 90); Row(conn, "Transport", _cmbTmcTransport, 90);
+        Row(conn, "IP-adres encoder", _txtTmcHost, 220); Row(conn, "UECP-poort", _numTmcPort, 90); Row(conn, "Configuratiepoort (MPX-ingang)", _numMpxPort, 90); Row(conn, "Transport", _cmbTmcTransport, 90);
         Row(conn, "Site-adres (0 = alle)", _numTmcSite, 90); Row(conn, "Encoder-adres (0 = alle)", _numTmcEnc, 90);
         Wide(conn, _chkTmcConfirm);
         conn.Controls.Add(Hint("TMC gaat via een UECP-poort van de encoder, niet via Port AS (dat is de ASCII-poort van RadioText). Volgens de 2wcom-datasheet accepteert de encoder UECP op vier IP-poorten: stel in ARCOS Config een van de extra poorten in en vul die hier in. Welke poort dat is en of die TCP of UDP gebruikt, hangt van jouw instelling af."), 0, conn.RowCount++);
@@ -789,6 +790,7 @@ public sealed class MainForm : Form
         _cmbPause.SelectedIndex = (int)_s.OnPause; _txtFallback.Text = _s.FallbackText;
         _chkWinStart.Checked = _s.StartWithWindows; _chkMinimized.Checked = _s.StartMinimized; _chkAutoStart.Checked = _s.AutoStart;
         _chkCloseTray.Checked = _s.CloseToTray;
+        _numMpxPort.Value = Math.Clamp(_s.MpxPort, 1, 65535);
         _txtTmcHost.Text = _s.TmcHost; _numTmcPort.Value = Math.Clamp(_s.TmcPort, 0, 65535); _cmbTmcTransport.SelectedIndex = (int)_s.TmcTransport;
         _numTmcSite.Value = Math.Clamp(_s.TmcSite, 0, 1023); _numTmcEnc.Value = Math.Clamp(_s.TmcEncoder, 0, 63); _chkTmcConfirm.Checked = _s.TmcConfirmed;
         _cmbTmcMode.SelectedIndex = (int)_s.TmcMode; _numTmcRepeats.Value = Math.Clamp(_s.TmcRepeats, 1, 15); _chkTmcUrgent.Checked = _s.TmcUrgent;
@@ -831,6 +833,7 @@ public sealed class MainForm : Form
         _s.OnPause = (PauseBehavior)Math.Max(0, _cmbPause.SelectedIndex); _s.FallbackText = _txtFallback.Text;
         _s.StartWithWindows = _chkWinStart.Checked; _s.StartMinimized = _chkMinimized.Checked; _s.AutoStart = _chkAutoStart.Checked;
         _s.CloseToTray = _chkCloseTray.Checked;
+        _s.MpxPort = (int)_numMpxPort.Value;
         _s.TmcHost = _txtTmcHost.Text.Trim(); _s.TmcPort = (int)_numTmcPort.Value; _s.TmcTransport = (TransportKind)Math.Max(0, _cmbTmcTransport.SelectedIndex);
         _s.TmcSite = (int)_numTmcSite.Value; _s.TmcEncoder = (int)_numTmcEnc.Value; _s.TmcConfirmed = _chkTmcConfirm.Checked;
         _s.TmcMode = (TmcMode)Math.Max(0, _cmbTmcMode.SelectedIndex); _s.TmcRepeats = (int)_numTmcRepeats.Value; _s.TmcUrgent = _chkTmcUrgent.Checked;
@@ -914,7 +917,7 @@ public sealed class MainForm : Form
 
         foreach (var c in new Control[] { _txtPrefix, _txtSep, _txtLine1, _txtLine2 }) c.TextChanged += (_, _) => { Changed(); UpdatePreview(); };
         foreach (var c in new Control[] { _txtClientId, _txtFile, _txtToken, _txtEndText, _txtSlogans, _txtFallback, _numPoll, _numHttpPort, _numNetPort, _numEndSec, _numStartDelay, _numTrackSec, _numSloganSec, _numLine2Sec, _chkRotate, _chkTwoLine, _chkListenAll, _cmbPause, _chkMinimized, _chkAutoStart, _chkCloseTray,
-                                    _txtTmcHost, _txtTmcGroups, _txtTmcOda, _txtTmcFile, _numTmcPort, _numTmcSite, _numTmcEnc, _numTmcRepeats, _cmbTmcTransport, _cmbTmcMode, _chkTmcConfirm, _chkTmcUrgent, _chkTmcAuto, _chkNdw, _numNdwMax, _txtNdwRoads, _chkTa, _chkTaTp, _txtTaWords, _numTaMax, _chkRtPlus })
+                                    _txtTmcHost, _txtTmcGroups, _txtTmcOda, _txtTmcFile, _numTmcPort, _numTmcSite, _numTmcEnc, _numTmcRepeats, _cmbTmcTransport, _cmbTmcMode, _chkTmcConfirm, _chkTmcUrgent, _chkTmcAuto, _chkNdw, _numNdwMax, _numMpxPort, _txtNdwRoads, _chkTa, _chkTaTp, _txtTaWords, _numTaMax, _chkRtPlus })
         {
             switch (c)
             {

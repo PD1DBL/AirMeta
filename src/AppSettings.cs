@@ -67,6 +67,7 @@ public sealed class AppSettings
     public bool TmcConfirmed { get; set; } = false;
     public string TmcHost { get; set; } = "";
     public int TmcPort { get; set; } = 0;                       // een UECP-poort van de encoder (niet Port AS en niet de ARCOS-Config-poort 6666 als je daar ook mee werkt)
+    public int MpxPort { get; set; } = 6666;                    // 2wcom-configuratiepoort (ARCOS Config), voor het kiezen van de MPX-ingang
     public TransportKind TmcTransport { get; set; } = TransportKind.Tcp;
     public int TmcSite { get; set; } = 0;                       // UECP-siteadres 0..1023 (0 = alle sites)
     public int TmcEncoder { get; set; } = 0;                    // UECP-encoderadres 0..63 (0 = alle encoders)

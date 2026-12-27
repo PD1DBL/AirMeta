@@ -558,10 +558,24 @@ Eq("gen-3a-parse", 2, TmcParser.ParseOda(TmcComposer.SystemGroups(25, 2, 6, fals
     Eq("ds-ok", true, await dt.SelectDataSetAsync(23, CancellationToken.None));
     Eq("ds-frame", Uecp.Hex(Uecp.BuildFrame(0, 0, 1, new byte[] { 0x1C, 0x17 })), Uecp.Hex((await drx.WaitAsync(TimeSpan.FromSeconds(3))).Buffer));
     Eq("ds-ongeldig", false, await dt.SelectDataSetAsync(254, CancellationToken.None));
-    drx = ul.ReceiveAsync();
-    Eq("mpx-ok", true, await dt.SelectReferenceInputAsync(2, CancellationToken.None));
-    Eq("mpx-frame", Uecp.Hex(Uecp.BuildFrame(0, 0, 2, new byte[] { 0x1D, 0x02 })), Uecp.Hex((await drx.WaitAsync(TimeSpan.FromSeconds(3))).Buffer));
-    Eq("mpx-ongeldig", false, await dt.SelectReferenceInputAsync(7, CancellationToken.None));
+    // precies de bytes uit de capture van ARCOS Config
+    Eq("mpx-frame-arcos", "FE 00 00 02 06 2D 04 52 53 02 02 1B E5 FF", Uecp.Hex(Uecp.BuildFrame(0, 0, 2, new byte[] { 0x2D, 0x04, 0x52, 0x53, 0x02, 0x02 })));
+    Eq("ack-arcos", true, Uecp.IsAck(Convert.FromHexString("FE000099021800 20BDFF".Replace(" ", ""))));
+    Eq("ack-fout", false, Uecp.IsAck(Uecp.BuildFrame(0, 0, 1, new byte[] { 0x18, 0x03 })));
+    var ml = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0); ml.Start();
+    var mpxSrv = Task.Run(async () =>
+    {
+        using var c = await ml.AcceptTcpClientAsync(); var buf = new byte[64]; int n = await c.GetStream().ReadAsync(buf);
+        await c.GetStream().WriteAsync(Uecp.BuildFrame(0, 0, 0x99, new byte[] { 0x18, 0x00 })); await Task.Delay(300);
+        return Uecp.Hex(buf[..n]);
+    });
+    var mcfg = new AppSettings { TmcHost = "127.0.0.1", MpxPort = ((IPEndPoint)ml.LocalEndpoint).Port };
+    using var mt = new TmcService(mcfg);
+    Eq("mpx-ok", true, await mt.SelectReferenceInputAsync(2, CancellationToken.None));
+    Eq("mpx-frame", Uecp.Hex(Uecp.BuildFrame(0, 0, 1, new byte[] { 0x2D, 0x04, 0x52, 0x53, 0x02, 0x02 })), await mpxSrv.WaitAsync(TimeSpan.FromSeconds(3)));
+    ml.Stop();
+    Eq("mpx-geen-server", false, await mt.SelectReferenceInputAsync(1, CancellationToken.None));
+    Eq("mpx-ongeldig", false, await mt.SelectReferenceInputAsync(3, CancellationToken.None));
     Eq("mpx-naam", "C  (dataset 5, MPX 2)", new StationProfile { Name = "C", Dataset = 5, MpxInput = 2 }.ToString());
     ul.Dispose();
 }

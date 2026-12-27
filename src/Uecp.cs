@@ -82,6 +82,26 @@ public static class Uecp
         };
     }
 
+    /// <summary>Bevat het antwoord een bevestiging zonder fout (MEC 18, code 00)?</summary>
+    public static bool IsAck(byte[] reply)
+    {
+        var body = new List<byte>(); bool inFrame = false;
+        for (int i = 0; i < reply.Length; i++)
+        {
+            if (reply[i] == 0xFE) { body.Clear(); inFrame = true; continue; }
+            if (!inFrame) continue;
+            if (reply[i] == 0xFF)
+            {
+                // adres (2), sequentie, lengte, bericht, CRC (2)
+                if (body.Count >= 8 && body[4] == 0x18 && body[5] == 0x00) return true;
+                inFrame = false;
+            }
+            else if (reply[i] == 0xFD && i + 1 < reply.Length) body.Add((byte)(0xFD + reply[++i]));
+            else body.Add(reply[i]);
+        }
+        return false;
+    }
+
     public static string Hex(ReadOnlySpan<byte> data)
     {
         var sb = new StringBuilder(data.Length * 3);

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.2
+- Fix: de MPX-ingang wisselde niet, omdat de 2wcom C04 het standaard commando (MEC 1D) negeert. AirMeta stuurt nu het fabrikantcommando dat ARCOS Config zelf gebruikt (MEC 2D), via de configuratiepoort (standaard 6666, TCP), en controleert de bevestiging van de encoder.
+
 ## 1.7.1
 - Fix: elke stationswissel haalde de NDW-meldingen opnieuw op, waardoor NDW met '429 Too Many Requests' kon weigeren. De feeds worden nu 55 s hergebruikt.
 

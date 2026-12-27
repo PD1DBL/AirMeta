@@ -155,12 +155,25 @@ public sealed class TmcService : IDisposable
         return await SendMessageAsync(new byte[] { 0x1C, (byte)dataset }, $"dataset {dataset} kiezen", ct);
     }
 
-    /// <summary>De MPX-ingang (19 kHz-referentie met bijbehorende referentietabel) kiezen (UECP MEC 1D).</summary>
+    /// <summary>
+    /// De MPX-ingang van een 2wcom-encoder kiezen. De C04 negeert het standaard UECP-commando (MEC 1D); dit is het
+    /// fabrikantcommando (MEC 2D, "RS" 02 &lt;ingang&gt;) dat ARCOS Config zelf gebruikt, via de configuratiepoort (TCP).
+    /// </summary>
     public async Task<bool> SelectReferenceInputAsync(int input, CancellationToken ct)
     {
-        if (input is < 1 or > 6) { Logger.Write("ERR", $"[Station] MPX-ingang {input} is ongeldig (1..6)."); return false; }
-        if (CheckConnection() is { } why) { Logger.Write("ERR", $"[Station] {why}"); return false; }
-        return await SendMessageAsync(new byte[] { 0x1D, (byte)input }, $"MPX-ingang {input} kiezen", ct);
+        if (input is < 1 or > 2) { Logger.Write("ERR", $"[Station] MPX-ingang {input} is ongeldig (1 of 2)."); return false; }
+        if (string.IsNullOrWhiteSpace(_s.TmcHost) || _s.MpxPort is < 1 or > 65535) { Logger.Write("ERR", "[Station] vul het IP-adres van de encoder en de configuratiepoort in (pagina TMC)."); return false; }
+        var frame = Uecp.BuildFrame(_s.TmcSite, _s.TmcEncoder, NextSqc(), new byte[] { 0x2D, 0x04, (byte)'R', (byte)'S', 0x02, (byte)input });
+        try
+        {
+            using var link = new UecpLink();                     // per commando verbinden en weer sluiten, zodat ARCOS de poort kan gebruiken
+            var reply = await link.SendAsync(TransportKind.Tcp, _s.TmcHost.Trim(), _s.MpxPort, frame, Math.Max(_s.TmcAckMs, 1000), ct);
+            bool ok = Uecp.IsAck(reply);
+            Logger.Write(ok ? "TMC" : "ERR", $"> MPX-ingang {input} kiezen  [{Uecp.Hex(frame)}]" + (reply.Length == 0 ? "  (geen antwoord)" : $"  < {Uecp.Hex(reply)}") + (ok ? "  OK" : "  niet bevestigd"));
+            return ok;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return false; }
+        catch (Exception ex) { Logger.Write("ERR", $"[Station] MPX-ingang kiezen mislukt: {ex.Message}"); return false; }
     }
 
     /// <summary>Verpakt message elements in UECP-berichten van maximaal 255 bytes (een element wordt nooit gesplitst).</summary>
