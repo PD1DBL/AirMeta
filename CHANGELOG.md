@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.1
+- Fix: elke stationswissel haalde de NDW-meldingen opnieuw op, waardoor NDW met '429 Too Many Requests' kon weigeren. De feeds worden nu 55 s hergebruikt.
+
 ## 1.7.0
 - Stationsprofiel: MPX-ingang (1 of 2) per station, geschakeld via UECP (MEC 1D). Nog niet op een 2wcom C04 geprobeerd.
 

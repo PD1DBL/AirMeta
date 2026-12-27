@@ -123,6 +123,8 @@ public sealed class NdwClient : IDisposable
     readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(5) };
     readonly SemaphoreSlim _gate = new(1, 1);
     Dictionary<int, VildPoint>? _vild;
+    List<XDocument>? _docs;
+    DateTime _docsAt;
 
     async Task<Dictionary<int, VildPoint>> VildAsync(CancellationToken ct)
     {
@@ -146,11 +148,17 @@ public sealed class NdwClient : IDisposable
         try
         {
             var vild = await VildAsync(ct);
-            var docs = new List<XDocument>();
-            foreach (var f in Feeds)
+            // De feeds korter dan 55 s geleden opgehaald? Dan hergebruiken: een herstart (stationswissel) mag NDW niet opnieuw belasten (429).
+            var docs = DateTime.UtcNow - _docsAt < TimeSpan.FromSeconds(55) ? _docs : null;
+            if (docs is null)
             {
-                using var gz = new GZipStream(new MemoryStream(await _http.GetByteArrayAsync(Base + f, ct)), CompressionMode.Decompress);
-                docs.Add(XDocument.Load(gz));
+                docs = new List<XDocument>();
+                foreach (var f in Feeds)
+                {
+                    using var gz = new GZipStream(new MemoryStream(await _http.GetByteArrayAsync(Base + f, ct)), CompressionMode.Decompress);
+                    docs.Add(XDocument.Load(gz));
+                }
+                _docs = docs; _docsAt = DateTime.UtcNow;
             }
             var msgs = NdwTmc.Convert(docs, vild, DateTimeOffset.UtcNow, roadFilter, max);
             return string.Join("\n", msgs.Select(m => m.Line));
