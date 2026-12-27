@@ -15,6 +15,7 @@ public sealed class RtPlusService : IDisposable
     readonly object _lock = new();
     (int B2, int B3, int B4)? _want, _sent;
     string _item = ""; bool _toggle, _active;
+    string? _playingId, _itemId;       // welk nummer er speelt en van welk nummer de laatste tags waren
     CancellationTokenSource? _cts;
     Task? _loop;
 
@@ -34,8 +35,11 @@ public sealed class RtPlusService : IDisposable
         return null;
     }
 
-    /// <summary>De drie 11A-velden voor deze RT. Zonder artiest en titel: 'geen item' met lege tags.</summary>
-    public static (int B2, int B3, int B4) Tags(string rt, string artist, string title, string prefix, bool toggle)
+    /// <summary>
+    /// De drie 11A-velden voor deze RT. Zonder artiest en titel zijn de tags leeg; 'running' meldt dan dat het nummer nog wel
+    /// loopt (slogan of eigen tekst tijdens de plaat), zodat de ontvanger artiest en titel niet wist.
+    /// </summary>
+    public static (int B2, int B3, int B4) Tags(string rt, string artist, string title, string prefix, bool toggle, bool running = false)
     {
         int from = prefix.Trim().Length > 0 && rt.StartsWith(prefix.Trim(), StringComparison.OrdinalIgnoreCase) ? prefix.Trim().Length : 0;
         var a = title.Length > 0 ? Locate(rt, artist, from) : null;
@@ -47,7 +51,7 @@ public sealed class RtPlusService : IDisposable
         var one = tags.Count > 0 ? tags[0] : (Type: 0, Start: 0, Length: 1);
         var two = tags.Count > 1 ? tags[1] : (Type: 0, Start: 0, Length: 1);
         two.Length = Math.Min(two.Length, 32);
-        int b2 = (toggle ? 0x10 : 0) | (tags.Count > 0 ? 0x08 : 0) | (one.Type >> 3);
+        int b2 = (toggle ? 0x10 : 0) | (tags.Count > 0 || running ? 0x08 : 0) | (one.Type >> 3);
         int b3 = ((one.Type & 7) << 13) | (one.Start << 7) | ((one.Length - 1) << 1) | (two.Type >> 5);
         int b4 = ((two.Type & 31) << 11) | (two.Start << 5) | (two.Length - 1);
         return (b2, b3, b4);
@@ -62,22 +66,27 @@ public sealed class RtPlusService : IDisposable
             {
                 var item = artist + "\n" + title;
                 if (item != _item) { _item = item; _toggle = !_toggle; }
+                _itemId = _playingId;
             }
-            _want = Tags(rt, artist, title, RtComposer.Sanitize(_s.Prefix, _s.AsciiFold), _toggle);
+            bool sameItem = _playingId is not null && _playingId == _itemId;
+            _want = Tags(rt, artist, title, RtComposer.Sanitize(_s.Prefix, _s.AsciiFold), _toggle, sameItem);
         }
     }
 
     /// <summary>Pauze of niets: de tags gelden niet meer, ook als de RT blijft staan.</summary>
     public void OnPlayback(PlaybackInfo? pb)
     {
-        if (pb is { IsPlaying: true }) return;
-        lock (_lock) { if (_want is not null) _want = Tags("", "", "", "", _toggle); }
+        lock (_lock)
+        {
+            _playingId = pb is { IsPlaying: true } ? pb.TrackId : null;
+            if (_playingId is null && _want is not null) _want = Tags("", "", "", "", _toggle);
+        }
     }
 
     public void Start()
     {
         Stop();
-        lock (_lock) { _want = null; _sent = null; _item = ""; }
+        lock (_lock) { _want = null; _sent = null; _item = ""; _playingId = null; _itemId = null; }
         _cts = new CancellationTokenSource();
         var ct = _cts.Token;
         _loop = Task.Run(() => RunAsync(ct));

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.3
+- Fix (RT+): bij een slogan of eigen tekst tijdens een nummer meldde AirMeta dat het nummer voorbij was, waardoor de ontvanger artiest en titel wiste. Het nummer blijft nu als lopend gemeld.
+
 ## 1.7.2
 - Fix: de MPX-ingang wisselde niet, omdat de 2wcom C04 het standaard commando (MEC 1D) negeert. AirMeta stuurt nu het fabrikantcommando dat ARCOS Config zelf gebruikt (MEC 2D), via de configuratiepoort (standaard 6666, TCP), en controleert de bevestiging van de encoder. Getest op een 2wcom C04: de audio wisselt.
 

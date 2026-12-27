@@ -508,6 +508,23 @@ Eq("gen-3a-parse", 2, TmcParser.ParseOda(TmcComposer.SystemGroups(25, 2, 6, fals
     rp.Stop();
     lock (rtpGot) Eq("rtp-volgorde", "11,10-off,11,01,null", string.Join(",", rtpGot.Select(g => g is { } v ? (((v.Item1 >> 4) & 1) + "" + ((v.Item1 >> 3) & 1)) + (((v.Item1 >> 3) & 1) == 0 ? "-off" : "") : "null")));
 
+    // slogan tijdens dezelfde plaat: nummer blijft 'running' (ontvanger wist niets); na een nieuwe plaat of pauze niet
+    {
+        var r2got = new List<(int B2, int B3, int B4)?>();
+        using var r2 = new RtPlusService(new AppSettings { RtPlusEnabled = true }, (g, _) => { lock (r2got) r2got.Add(g); return Task.FromResult(true); });
+        PlaybackInfo Pl(string id) => new() { IsPlaying = true, TrackId = id, Artist = "A", Title = id };
+        string Bits((int B2, int B3, int B4) g) => $"{(g.B2 >> 4) & 1}{(g.B2 >> 3) & 1}";
+        r2.Start();
+        r2.OnPlayback(Pl("1")); r2.OnRt("A - 1", "A", "1"); await Task.Delay(400);
+        r2.OnPlayback(Pl("1")); r2.OnRt("Slogan", "Slogan", ""); await Task.Delay(400);
+        Eq("rtp-slogan-blijft-running", "11:0", Bits(r2got[^1]!.Value) + ":" + (r2got[^1]!.Value.B3 >> 13));
+        r2.OnPlayback(Pl("2")); r2.OnRt("Eigen tekst", "Eigen tekst", ""); await Task.Delay(400);
+        Eq("rtp-nieuwe-plaat-niet-running", "10", Bits(r2got[^1]!.Value));
+        r2.OnRt("A - 2", "A", "2"); await Task.Delay(400); r2.OnPlayback(null); await Task.Delay(400);
+        Eq("rtp-pauze-niet-running", "00", Bits(r2got[^1]!.Value));
+        r2.Stop();
+    }
+
     var lu = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
     var rpCfg = new AppSettings { TmcHost = "127.0.0.1", TmcPort = ((IPEndPoint)lu.Client.LocalEndPoint!).Port, TmcTransport = TransportKind.Udp, TmcAckMs = 0 };
     using var rpTmc = new TmcService(rpCfg);
