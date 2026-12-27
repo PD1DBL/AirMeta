@@ -36,6 +36,7 @@ public sealed class MainForm : Form
     readonly ComboBox _cmbStation = new();
     readonly TextBox _txtStName = new();
     readonly NumericUpDown _numStDataset = new();
+    readonly ComboBox _cmbStMpx = new();
     readonly Button _btnStAdd = Btn("Nieuw (kopie)"), _btnStDel = Btn("Verwijderen");
     bool _switching;
     // TMC
@@ -146,11 +147,12 @@ public sealed class MainForm : Form
 
     StationProfile Station => _s.Stations[_s.ActiveStation];
 
-    /// <summary>Dataset van het station kiezen en de encoder even de tijd geven, zodat de RT daarna in de juiste dataset komt.</summary>
-    async Task<bool> SelectDataSetAsync(StationProfile st)
+    /// <summary>Dataset en MPX-ingang van het station kiezen en de encoder even de tijd geven, zodat de RT daarna in de juiste dataset komt.</summary>
+    async Task<bool> SelectEncoderAsync(StationProfile st)
     {
-        if (st.Dataset == 0) return true;
-        if (!await _tmc.SelectDataSetAsync(st.Dataset, CancellationToken.None)) return false;
+        if (st.Dataset == 0 && st.MpxInput == 0) return true;
+        if (st.Dataset > 0 && !await _tmc.SelectDataSetAsync(st.Dataset, CancellationToken.None)) return false;
+        if (st.MpxInput > 0 && !await _tmc.SelectReferenceInputAsync(st.MpxInput, CancellationToken.None)) return false;
         await Task.Delay(500);
         return true;
     }
@@ -161,8 +163,8 @@ public sealed class MainForm : Form
         _switching = true; _btnStart.Enabled = false;
         try
         {
-            if (!await SelectDataSetAsync(Station))
-                Logger.Write("ERR", $"[Station] dataset {Station.Dataset} kiezen is mislukt: de encoder zendt mogelijk een andere dataset uit.");
+            if (!await SelectEncoderAsync(Station))
+                Logger.Write("ERR", $"[Station] '{Station}' instellen in de encoder is mislukt: controleer dataset en MPX-ingang.");
             _rtp.Start(); _engine.Start(); _tmc.Start(); _ta.Start();
         }
         catch (Exception ex) { Logger.Write("ERR", $"Starten mislukt: {ex.Message}"); }
@@ -191,12 +193,13 @@ public sealed class MainForm : Form
             {
                 StopServices();                                   // TA uit en RT+ weg uit de oude dataset
                 bool ok = false;
-                await _engine.SwitchAsync(async () => ok = await SelectDataSetAsync(target), () => { Apply(); StartServices(); }, CancellationToken.None);
+                await _engine.SwitchAsync(async () => ok = await SelectEncoderAsync(target), () => { Apply(); StartServices(); }, CancellationToken.None);
                 if (!ok)
                 {
                     Logger.Write("ERR", $"[Station] wisselen naar '{target.Name}' mislukt; '{Station.Name}' blijft actief.");
                     StartServices();
-                    await _engine.SwitchAsync(() => Task.FromResult(true), () => { }, CancellationToken.None);
+                    // een deel kan al geschakeld zijn: de encoder terugzetten op het actieve station
+                    await _engine.SwitchAsync(async () => { await SelectEncoderAsync(Station); return true; }, () => { }, CancellationToken.None);
                 }
                 else Logger.Write("INFO", $"Station: {target}");
             }
@@ -218,7 +221,7 @@ public sealed class MainForm : Form
     void LoadStationToUi()
     {
         var was = _loading; _loading = true;
-        _txtStName.Text = Station.Name; _numStDataset.Value = Math.Clamp(Station.Dataset, 0, 253);
+        _txtStName.Text = Station.Name; _numStDataset.Value = Math.Clamp(Station.Dataset, 0, 253); _cmbStMpx.SelectedIndex = Math.Clamp(Station.MpxInput, 0, 2);
         _txtPrefix.Text = _s.Prefix; _txtLine1.Text = _s.Line1; _txtLine2.Text = _s.Line2;
         _txtSlogans.Text = _s.Slogans.Replace("\n", "\r\n"); _txtEndText.Text = _s.EndText; _txtFallback.Text = _s.FallbackText;
         _loading = was;
@@ -323,6 +326,8 @@ public sealed class MainForm : Form
         _chkGenDiv.Text = "Omleiding geadviseerd"; _chkGenInt.Text = "Internationaal"; _chkGenNat.Text = "Nationaal"; _chkGenReg.Text = "Regionaal"; _chkGenUrb.Text = "Stedelijk"; _chkGenNat.Checked = true; _chkGenReg.Checked = true;
         foreach (var c in new[] { _chkGenDiv, _chkGenInt, _chkGenNat, _chkGenReg, _chkGenUrb }) { c.AutoSize = true; c.ForeColor = Fg; c.Margin = new Padding(0, 4, 12, 4); }
         _cmbStation.DropDownStyle = ComboBoxStyle.DropDownList; _cmbStation.FlatStyle = FlatStyle.Flat; _cmbStation.BackColor = Field; _cmbStation.ForeColor = Fg;
+        _cmbStMpx.DropDownStyle = ComboBoxStyle.DropDownList; _cmbStMpx.FlatStyle = FlatStyle.Flat; _cmbStMpx.BackColor = Field; _cmbStMpx.ForeColor = Fg;
+        _cmbStMpx.Items.AddRange(new object[] { "Niet schakelen", "MPX Input 1", "MPX Input 2" });
         _txtStName.BackColor = Field; _txtStName.ForeColor = Fg; _txtStName.BorderStyle = BorderStyle.FixedSingle;
         _numStDataset.BackColor = Field; _numStDataset.ForeColor = Fg; _numStDataset.BorderStyle = BorderStyle.FixedSingle; _numStDataset.Maximum = 253;
         _txtNdwRoads.BackColor = Field; _txtNdwRoads.ForeColor = Fg; _txtNdwRoads.BorderStyle = BorderStyle.FixedSingle;
@@ -562,11 +567,11 @@ public sealed class MainForm : Form
         Row(pause, "Bij pauze of leeg", _cmbPause, 360); Row(pause, "Fallbacktekst", _txtFallback, 360);
 
         var st = Rows();
-        Row(st, "Naam", _txtStName, 260); Row(st, "Dataset encoder (0 = niet)", _numStDataset, 90);
+        Row(st, "Naam", _txtStName, 260); Row(st, "Dataset encoder (0 = niet)", _numStDataset, 90); Row(st, "MPX-ingang encoder", _cmbStMpx, 200);
         var sb = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
         sb.Controls.AddRange(new Control[] { _btnStAdd, _btnStDel });
         Wide(st, sb);
-        st.Controls.Add(Hint("Een station bewaart de dataset, prefix, regel 1 en 2, slogans, eigen tekst en fallback. Kies het station op Overzicht. Loopt de bridge, dan schakelt de encoder direct mee (via de UECP-poort op de pagina TMC); staat hij gestopt, dan bewerk je alleen. PI, PS, PTY, AF en de groepsvolgorde horen bij de dataset in de encoder zelf (ARCOS Config)."), 0, st.RowCount++);
+        st.Controls.Add(Hint("Een station bewaart de dataset, MPX-ingang, prefix, regel 1 en 2, slogans, eigen tekst en fallback. Kies het station op Overzicht. Loopt de bridge, dan schakelt de encoder direct mee (via de UECP-poort op de pagina TMC); staat hij gestopt, dan bewerk je alleen. PI, PS, PTY, AF en de groepsvolgorde horen bij de dataset in de encoder zelf (ARCOS Config)."), 0, st.RowCount++);
         st.SetColumnSpan(st.GetControlFromPosition(0, st.RowCount - 1)!, 2);
 
         return ScrollPage(Card("Station (teksten op deze pagina horen hierbij)", st), Card("Opbouw", build), Card("Einde van de plaat", end), Card("Rotatie", rot), Card("Pauze", pause));
@@ -790,7 +795,7 @@ public sealed class MainForm : Form
         _txtTmcGroups.Text = _s.TmcGroups.Replace("\n", "\r\n"); _txtTmcOda.Text = _s.TmcOdaGroups.Replace("\n", "\r\n"); _txtTmcFile.Text = _s.TmcFilePath; _chkTmcAuto.Checked = _s.TmcAutoOnStart;
         _chkRtPlus.Checked = _s.RtPlusEnabled;
         _chkTa.Checked = _s.TaEnabled; _txtTaWords.Text = _s.TaKeywords; _numTaMax.Value = Math.Clamp(_s.TaMaxSeconds, 10, 900); _chkTaTp.Checked = _s.TaTp;
-        _txtStName.Text = Station.Name; _numStDataset.Value = Math.Clamp(Station.Dataset, 0, 253); FillStations();
+        _txtStName.Text = Station.Name; _numStDataset.Value = Math.Clamp(Station.Dataset, 0, 253); _cmbStMpx.SelectedIndex = Math.Clamp(Station.MpxInput, 0, 2); FillStations();
         _chkNdw.Checked = _s.TmcNdw; _numNdwMax.Value = Math.Clamp(_s.TmcNdwMax, 1, 200); _txtNdwRoads.Text = _s.TmcNdwRoads;
         UpdateTmcInfo();
     }
@@ -833,7 +838,7 @@ public sealed class MainForm : Form
         _s.RtPlusEnabled = _chkRtPlus.Checked;
         _s.TaEnabled = _chkTa.Checked; _s.TaKeywords = _txtTaWords.Text.Trim(); _s.TaMaxSeconds = (int)_numTaMax.Value; _s.TaTp = _chkTaTp.Checked;
         _s.TmcNdw = _chkNdw.Checked; _s.TmcNdwMax = (int)_numNdwMax.Value; _s.TmcNdwRoads = _txtNdwRoads.Text.Trim();
-        Station.Name = _txtStName.Text.Trim().Length > 0 ? _txtStName.Text.Trim() : "Station"; Station.Dataset = (int)_numStDataset.Value;
+        Station.Name = _txtStName.Text.Trim().Length > 0 ? _txtStName.Text.Trim() : "Station"; Station.Dataset = (int)_numStDataset.Value; Station.MpxInput = Math.Max(0, _cmbStMpx.SelectedIndex);
         Station.CaptureFrom(_s);
     }
 
@@ -923,6 +928,7 @@ public sealed class MainForm : Form
         _cmbStation.SelectedIndexChanged += async (_, _) => await SwitchStationAsync(_cmbStation.SelectedIndex);
         _txtStName.TextChanged += (_, _) => { if (!_loading) { Changed(); FillStations(); } };
         _numStDataset.ValueChanged += (_, _) => { if (!_loading) { Changed(); FillStations(); } };
+        _cmbStMpx.SelectedIndexChanged += (_, _) => { if (!_loading) { Changed(); FillStations(); } };
         _btnStAdd.Click += async (_, _) =>
         {
             ApplyFromUi();

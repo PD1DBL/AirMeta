@@ -558,6 +558,11 @@ Eq("gen-3a-parse", 2, TmcParser.ParseOda(TmcComposer.SystemGroups(25, 2, 6, fals
     Eq("ds-ok", true, await dt.SelectDataSetAsync(23, CancellationToken.None));
     Eq("ds-frame", Uecp.Hex(Uecp.BuildFrame(0, 0, 1, new byte[] { 0x1C, 0x17 })), Uecp.Hex((await drx.WaitAsync(TimeSpan.FromSeconds(3))).Buffer));
     Eq("ds-ongeldig", false, await dt.SelectDataSetAsync(254, CancellationToken.None));
+    drx = ul.ReceiveAsync();
+    Eq("mpx-ok", true, await dt.SelectReferenceInputAsync(2, CancellationToken.None));
+    Eq("mpx-frame", Uecp.Hex(Uecp.BuildFrame(0, 0, 2, new byte[] { 0x1D, 0x02 })), Uecp.Hex((await drx.WaitAsync(TimeSpan.FromSeconds(3))).Buffer));
+    Eq("mpx-ongeldig", false, await dt.SelectReferenceInputAsync(7, CancellationToken.None));
+    Eq("mpx-naam", "C  (dataset 5, MPX 2)", new StationProfile { Name = "C", Dataset = 5, MpxInput = 2 }.ToString());
     ul.Dispose();
 }
 

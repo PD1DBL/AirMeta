@@ -155,6 +155,14 @@ public sealed class TmcService : IDisposable
         return await SendMessageAsync(new byte[] { 0x1C, (byte)dataset }, $"dataset {dataset} kiezen", ct);
     }
 
+    /// <summary>De MPX-ingang (19 kHz-referentie met bijbehorende referentietabel) kiezen (UECP MEC 1D).</summary>
+    public async Task<bool> SelectReferenceInputAsync(int input, CancellationToken ct)
+    {
+        if (input is < 1 or > 6) { Logger.Write("ERR", $"[Station] MPX-ingang {input} is ongeldig (1..6)."); return false; }
+        if (CheckConnection() is { } why) { Logger.Write("ERR", $"[Station] {why}"); return false; }
+        return await SendMessageAsync(new byte[] { 0x1D, (byte)input }, $"MPX-ingang {input} kiezen", ct);
+    }
+
     /// <summary>Verpakt message elements in UECP-berichten van maximaal 255 bytes (een element wordt nooit gesplitst).</summary>
     static List<byte[]> Pack(IEnumerable<byte[]> elements)
     {
