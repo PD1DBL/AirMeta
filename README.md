@@ -1,8 +1,8 @@
 # AirMeta
 
-Stuurt wat er nu speelt als **RadioText** naar je RDS-encoder, stuurt **RT+** mee, schakelt **TA** vanuit de playout en maakt **TMC**-testberichten. Eén programma: downloaden en openen, meer is er niet nodig. Geen installatie, geen .NET, geen Python en geen command prompt.
+Stuurt wat er nu speelt als **RadioText** naar je RDS-encoder, stuurt **RT+** mee, schakelt **TA** vanuit de playout, maakt **TMC**-testberichten en wisselt met **stationsprofielen** van dataset en MPX-ingang. Eén programma: downloaden en openen, meer is er niet nodig. Geen installatie, geen .NET, geen Python en geen command prompt.
 
-**EN:** Windows app that reads now-playing metadata (Spotify, file, HTTP or network text) and sends it as RDS RadioText to your RDS encoder over TCP/UDP. It can also add RT+ tags, switch TA from playout keywords and send RDS-TMC test messages via UECP. Download the single EXE and run it. Dutch UI.
+**EN:** Windows app that reads now-playing metadata (Spotify, file, HTTP or network text) and sends it as RDS RadioText to your RDS encoder over TCP/UDP. It can also add RT+ tags, switch TA from playout keywords, send RDS-TMC test messages via UECP and switch the encoder data set and MPX input per station profile. Download the single EXE and run it. Dutch UI.
 
 ## Gebruiken
 1. Download **[`AirMeta.exe`](../../raw/main/dist/AirMeta.exe)** (Windows 10 of 11, 64-bit, ongeveer 68 MB).
@@ -12,7 +12,7 @@ Stuurt wat er nu speelt als **RadioText** naar je RDS-encoder, stuurt **RT+** me
    - **Uitgangen:** je encoder (host, poort en commando). Vink *Protocol bevestigd* aan zodra je het commando hebt gecontroleerd in de documentatie van je encoder.
    - **RadioText:** prefix, rotatie en eindtekst. Op **Voorvertoning** zie je wat er uitgezonden wordt, zonder iets te versturen.
 
-Instellingen worden automatisch bewaard in `%LOCALAPPDATA%\AirMeta\`. Getest met een 2wcom C04: RadioText via Port AS; RT+, TA en TMC via een UECP-poort. Zie [Uitgangen](#uitgangen) en [TA en TMC](#ta-en-tmc).
+Instellingen worden automatisch bewaard in `%LOCALAPPDATA%\AirMeta\`. Getest met een 2wcom C04: RadioText via Port AS; RT+, TA, TMC en het wisselen van dataset via een UECP-poort; het wisselen van MPX-ingang via de configuratiepoort. Zie [Uitgangen](#uitgangen), [TA en TMC](#ta-en-tmc) en [Stationsprofielen](#stationsprofielen).
 
 ## Screenshots
 | | |
@@ -69,6 +69,23 @@ Deze functies gaan via **UECP** en gebruiken een eigen poort, niet de ASCII-poor
 
 TMC-berichten komen rechtstreeks in navigatiesystemen. Gebruik deze functie alleen via kabel of in een afgeschermde testopstelling; uitzenden als TMC-dienst vraagt een erkende dienst met eigen locatietabel en service-ID.
 
+## Stationsprofielen
+Met één keuze op **Overzicht** wissel je van station: AirMeta kiest de dataset en de MPX-ingang in de encoder en neemt de teksten van dat station over.
+
+Een profiel bevat: naam, datasetnummer, MPX-ingang, prefix, regel 1 en 2, slogans, eigen tekst en fallbacktekst. Je stelt het in op de pagina **RadioText**, kaart *Station*. **Nieuw (kopie)** maakt een profiel op basis van het huidige.
+
+| Onderdeel | Poort op de C04 |
+|---|---|
+| Dataset kiezen | UECP-poort (bijvoorbeeld 6671) |
+| MPX-ingang kiezen | configuratiepoort van ARCOS Config, standaard 6666 (TCP) |
+
+- Vul op de pagina **TMC** het IP-adres, de UECP-poort en de configuratiepoort in.
+- Loopt de bridge, dan schakelt de encoder direct mee. Staat hij gestopt, dan bewerk je alleen; bij **Start** wordt het gekozen station ingesteld.
+- Dataset `0` of *Niet schakelen* laat die instelling in de encoder ongemoeid. Gebruik je de tweede MPX-ingang, geef dan elk profiel een ingang, anders blijft de vorige actief.
+- PI, PS, PTY, AF, groepsvolgorde en de rest van de RDS-instellingen horen bij de dataset in de encoder zelf. Zet in elke dataset de groepen die je gebruikt (zoals `11A`, `3A`, `8A`).
+- Wisselen gaat direct de ether in: zorg dat er op de gekozen MPX-ingang een signaal staat en dat de referentietabel van die ingang goed is ingesteld.
+- De MPX-keuze gebruikt een 2wcom-eigen commando en werkt dus niet op encoders van andere merken. Sluit ARCOS Config als de configuratiepoort bezet is.
+
 ## Instellingen en gedrag
 - **Voorvertoning:** speelt een testnummer versneld af met je huidige instellingen en toont het radiodisplay (2 × 32 tekens), de tijdlijn en het commando naar de eerste uitgang. Er wordt niets verstuurd.
 - **Prefix en scheidingsteken:** bepalen de opbouw van de RT, bijvoorbeeld `Prefix Artiest - Titel`.
@@ -80,7 +97,7 @@ TMC-berichten komen rechtstreeks in navigatiesystemen. Gebruik deze functie alle
 - Er wordt alleen verzonden als de tekst verandert; na een herverbinding wordt de huidige RT opnieuw gestuurd.
 
 ## Beperkingen
-- **Protocol:** RadioText gaat via een instelbare commando-template (standaard `DYNRT={text}`); RT+, TA en TMC via UECP. Controleer de instellingen altijd met je eigen encoder en ontvanger voordat je live gaat.
+- **Protocol:** RadioText gaat via een instelbare commando-template (standaard `DYNRT={text}`); RT+, TA, TMC en datasets via UECP; de MPX-ingang via een 2wcom-commando. Controleer de instellingen altijd met je eigen encoder en ontvanger voordat je live gaat.
 - **TMC:** alleen berichten van één groep, zonder versleuteling.
 - **Spotify** geeft de playback van één account, niet de uitzendvolgorde of de FM-audio, en gebruik voor publieke uitzending is volgens de Spotify-voorwaarden niet toegestaan. Gebruik voor uitzendingen liever een playout-bron (bestand, HTTP of netwerk).
 - **Timing:** wat op FM te horen is loopt achter op de bron, en RDS-ontvangers werken RT traag bij.
@@ -101,7 +118,7 @@ dotnet publish AirMeta.csproj -c Release -o publish
 RID, self-contained en single-file staan in de `.csproj`. De GitHub Actions-workflow `build` bouwt de EXE op `windows-latest` en levert hem als artifact. Vanaf Linux of macOS is de Microsoft-SDK met WindowsDesktop-targets nodig, niet de distro-SDK.
 
 **Tests**
-`tests/SelfTest` is een console-test voor de logica: RT-compositie, bronformaten, migratie van instellingen, TCP/UDP-kanalen (incl. herverbinden), meerdere uitgangen, rotatie, einde van de plaat, pauze, de bestands- en HTTP-bron, UECP-frames, RT+, TMC, TA en de NDW-omzetting. De GUI wordt niet geautomatiseerd getest.
+`tests/SelfTest` is een console-test voor de logica: RT-compositie, bronformaten, migratie van instellingen, TCP/UDP-kanalen (incl. herverbinden), meerdere uitgangen, rotatie, einde van de plaat, pauze, de bestands- en HTTP-bron, UECP-frames, RT+, TMC, TA, stationsprofielen en de NDW-omzetting. De GUI wordt niet geautomatiseerd getest.
 
 </details>
 

@@ -1,16 +1,16 @@
 # Changelog
 
 ## 1.7.2
-- Fix: de MPX-ingang wisselde niet, omdat de 2wcom C04 het standaard commando (MEC 1D) negeert. AirMeta stuurt nu het fabrikantcommando dat ARCOS Config zelf gebruikt (MEC 2D), via de configuratiepoort (standaard 6666, TCP), en controleert de bevestiging van de encoder.
+- Fix: de MPX-ingang wisselde niet, omdat de 2wcom C04 het standaard commando (MEC 1D) negeert. AirMeta stuurt nu het fabrikantcommando dat ARCOS Config zelf gebruikt (MEC 2D), via de configuratiepoort (standaard 6666, TCP), en controleert de bevestiging van de encoder. Getest op een 2wcom C04: de audio wisselt.
 
 ## 1.7.1
 - Fix: elke stationswissel haalde de NDW-meldingen opnieuw op, waardoor NDW met '429 Too Many Requests' kon weigeren. De feeds worden nu 55 s hergebruikt.
 
 ## 1.7.0
-- Stationsprofiel: MPX-ingang (1 of 2) per station, geschakeld via UECP (MEC 1D). Nog niet op een 2wcom C04 geprobeerd.
+- Stationsprofiel: MPX-ingang (1 of 2) per station, geschakeld via UECP (MEC 1D). De C04 voert dit commando niet uit, zie 1.7.2.
 
 ## 1.6.0
-- Stationsprofielen: per station een dataset van de encoder met eigen prefix, regel 1 en 2, slogans, eigen tekst en fallback. Kiezen op Overzicht; bij een lopende bridge wordt de dataset via UECP (MEC 1C) geschakeld en de RT opnieuw verstuurd. Nog niet op een 2wcom C04 geprobeerd.
+- Stationsprofielen: per station een dataset van de encoder met eigen prefix, regel 1 en 2, slogans, eigen tekst en fallback. Kiezen op Overzicht; bij een lopende bridge wordt de dataset via UECP (MEC 1C) geschakeld en de RT opnieuw verstuurd. Dataset schakelen getest op een 2wcom C04.
 
 ## 1.5.1
 - Fix: na ongeveer 2000 regels in het logboek klonk bij elke nieuwe regel een Windows-geluid, doordat het opruimen van oude regels in het alleen-lezen veld werd geweigerd.
