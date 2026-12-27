@@ -518,4 +518,47 @@ Eq("gen-3a-parse", 2, TmcParser.ParseOda(TmcComposer.SystemGroups(25, 2, 6, fals
     lu.Dispose();
 }
 
+// ---------- stationsprofielen ----------
+{
+    var cap = Capture();
+    var cfg = new AppSettings { Prefix = "A: ", EndSwitchSeconds = 0, EndText = "STATION-A", FallbackText = "FB-A", OnPause = PauseBehavior.SendFallbackText };
+    cfg.Outputs.Add(new OutputProfile { Name = "A", Host = "127.0.0.1", Port = cap.Port, ProtocolVerified = true });
+    var a = new StationProfile { Name = "A" }; a.CaptureFrom(cfg);
+    var b = new StationProfile { Name = "B", Dataset = 6, Prefix = "B: ", EndText = "STATION-B", FallbackText = "FB-B" };
+    cfg.Stations.Add(a); cfg.Stations.Add(b);
+    Eq("st-naam", "B  (dataset 6)", b.ToString());
+
+    using var se = new BridgeEngine(cfg, sp);
+    await se.HandlePlaybackAsync(NowPlayingParser.Create("X", "Y", 200000), CancellationToken.None);
+    await Task.Delay(300);
+    int before = -1;
+    var ok = await se.SwitchAsync(async () => { await Task.Delay(100); before = Snap(cap.Lines).Count; return true; }, () => b.ApplyTo(cfg), CancellationToken.None, resend: true);
+    await Task.Delay(300);
+    Eq("st-wissel", true, ok);
+    Eq("st-niets-voor-dataset", 1, before);
+    Eq("st-nieuwe-teksten", "DYNRT=B: X - Y", Snap(cap.Lines).Last());
+
+    var fail2 = await se.SwitchAsync(() => Task.FromResult(false), () => a.ApplyTo(cfg), CancellationToken.None, resend: true);
+    Eq("st-mislukt", false, fail2); Eq("st-mislukt-houdt-teksten", "B: ", cfg.Prefix);
+
+    await se.HandlePlaybackAsync(null, CancellationToken.None);
+    await se.SwitchAsync(() => Task.FromResult(true), () => a.ApplyTo(cfg), CancellationToken.None, resend: true);
+    await Task.Delay(300);
+    Eq("st-gepauzeerd-fallback", "DYNRT=FB-A", Snap(cap.Lines).Last());
+
+    int n = Snap(cap.Lines).Count;
+    await se.SwitchAsync(() => Task.FromResult(true), () => b.ApplyTo(cfg), CancellationToken.None);   // niet gestart: niets versturen
+    await Task.Delay(300);
+    Eq("st-gestopt-stuurt-niets", n, Snap(cap.Lines).Count);
+
+    var ul = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+    var dcfg = new AppSettings { TmcHost = "127.0.0.1", TmcPort = ((IPEndPoint)ul.Client.LocalEndPoint!).Port, TmcTransport = TransportKind.Udp, TmcAckMs = 0 };
+    using var dt = new TmcService(dcfg);
+    var drx = ul.ReceiveAsync();
+    Eq("ds-ok", true, await dt.SelectDataSetAsync(23, CancellationToken.None));
+    Eq("ds-frame", Uecp.Hex(Uecp.BuildFrame(0, 0, 1, new byte[] { 0x1C, 0x17 })), Uecp.Hex((await drx.WaitAsync(TimeSpan.FromSeconds(3))).Buffer));
+    Eq("ds-ongeldig", false, await dt.SelectDataSetAsync(254, CancellationToken.None));
+    ul.Dispose();
+}
+
 Console.WriteLine(fail == 0 ? "ALLES OK" : $"{fail} FOUTEN"); return fail;

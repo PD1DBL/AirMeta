@@ -147,6 +147,14 @@ public sealed class TmcService : IDisposable
         return await SendMessageAsync(new byte[] { 0x03, 0x00, 0x00, (byte)((_s.TaTp ? 2 : 0) | (ta ? 1 : 0)) }, ta ? "TA aan" : "TA uit", ct);
     }
 
+    /// <summary>Een dataset van de encoder on air zetten (UECP MEC 1C).</summary>
+    public async Task<bool> SelectDataSetAsync(int dataset, CancellationToken ct)
+    {
+        if (dataset is < 1 or > 253) { Logger.Write("ERR", $"[Station] datasetnummer {dataset} is ongeldig (1..253)."); return false; }
+        if (CheckConnection() is { } why) { Logger.Write("ERR", $"[Station] {why}"); return false; }
+        return await SendMessageAsync(new byte[] { 0x1C, (byte)dataset }, $"dataset {dataset} kiezen", ct);
+    }
+
     /// <summary>Verpakt message elements in UECP-berichten van maximaal 255 bytes (een element wordt nooit gesplitst).</summary>
     static List<byte[]> Pack(IEnumerable<byte[]> elements)
     {

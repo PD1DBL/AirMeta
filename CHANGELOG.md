@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.0
+- Stationsprofielen: per station een dataset van de encoder met eigen prefix, regel 1 en 2, slogans, eigen tekst en fallback. Kiezen op Overzicht; bij een lopende bridge wordt de dataset via UECP (MEC 1C) geschakeld en de RT opnieuw verstuurd. Nog niet op een 2wcom C04 geprobeerd.
+
 ## 1.5.1
 - Fix: na ongeveer 2000 regels in het logboek klonk bij elke nieuwe regel een Windows-geluid, doordat het opruimen van oude regels in het alleen-lezen veld werd geweigerd.
 

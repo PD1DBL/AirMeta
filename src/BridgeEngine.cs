@@ -165,61 +165,97 @@ public sealed class BridgeEngine : IDisposable
     internal async Task HandlePlaybackAsync(PlaybackInfo? pb, CancellationToken ct)
     {
         await _eval.WaitAsync(ct);
+        try { await HandleLockedAsync(pb, ct); }
+        finally { _eval.Release(); }
+    }
+
+    /// <summary>
+    /// Wisselen van stationsprofiel. Alles onder dezelfde vergrendeling, zodat de rotatie geen oude tekst naar de nieuwe
+    /// dataset kan sturen: eerst <paramref name="select"/> (dataset kiezen), dan <paramref name="apply"/> (teksten overnemen),
+    /// daarna de huidige RT opnieuw opbouwen en versturen.
+    /// </summary>
+    public async Task<bool> SwitchAsync(Func<Task<bool>> select, Action apply, CancellationToken ct, bool? resend = null)
+    {
+        await _eval.WaitAsync(ct);
         try
         {
-            Current = pb;
-            PlaybackChanged?.Invoke(pb);
-
-            if (pb is { IsPlaying: true, HasMetadata: true })
-            {
-                SourceStatus?.Invoke("Speelt af");
-                if (pb.TrackId != _lastTrackId)
+            if (!await select()) return false;
+            apply();
+            var pb = Current;
+            if (pb is not null)
+                pb = new PlaybackInfo
                 {
-                    _lastTrackId = pb.TrackId;
-                    Logger.Write("TRACK", $"Trackwissel: {pb.Artist} - {pb.Title}" + (pb.DurationMs > 0 ? $" ({pb.DurationMs / 1000}s)" : ""));
-                }
-                bool trunc;
-                var text = _s.TwoLineMode ? RtComposer.ComposeTwoLines(_s, pb.Artist, pb.Title, out trunc) : RtComposer.Compose(_s, pb.Artist, pb.Title, out trunc);
-                if (text != LastComposed && trunc) Logger.Write("WARN", $"RT langer dan {_s.MaxRtLength} tekens; ingekort: \"{text}\"");
-                LastComposed = text; PreviewChanged?.Invoke(text);
-                if (_s.TwoLineMode && RtComposer.Line1(_s, pb.Artist, pb.Title).Length > RtComposer.LineWidth && $"T|{pb.TrackId}|{text}" != _trackKey)
-                    Logger.Write("WARN", "Regel 1 (artiest - titel) is langer dan 32 tekens: loopt over beide regels, slogan niet zichtbaar bij dit nummer.");
-
-                var key = $"T|{pb.TrackId}|{text}";
-                _snapAt = DateTime.UtcNow; _progMs = pb.ProgressMs; _durMs = pb.DurationMs;
-                if (key != _trackKey)
-                {
-                    _trackKey = key; _trackText = text;
-                    _artist = RtComposer.Sanitize(pb.Artist, _s.AsciiFold);
-                    _title = RtComposer.Sanitize(pb.Title, _s.AsciiFold);
-                    _durS = pb.DurationMs / 1000;
-                    _inSlogan = false; _phaseStart = DateTime.UtcNow;
-                    foreach (var o in _outputs) o.RetryAfter = DateTime.MinValue;    // nieuwe track: meteen tonen
-                }
-                _wasPlaying = true;
-                await EvaluateLockedAsync(ct);
-                return;
-            }
-
-            // pauze / niets actief / advertentie / geen metadata
-            SourceStatus?.Invoke(pb is null ? "Geen actieve playback / leeg" : pb.ItemType == "ad" ? "Advertentie" : pb.IsPlaying ? "Geen metadata" : "Gepauzeerd");
-            PreviewChanged?.Invoke("(geen RT: niet aan het afspelen)");
-            _trackText = null; _trackKey = null; _inSlogan = false; _curKey = null;
-            if (!_wasPlaying) return;
-            _wasPlaying = false;
-            Logger.Write("TRACK", "Playback gestopt/gepauzeerd/leeg.");
-            switch (_s.OnPause)
+                    IsPlaying = pb.IsPlaying, TrackId = pb.TrackId, Artist = pb.Artist, Title = pb.Title, DurationMs = pb.DurationMs,
+                    ProgressMs = pb.ProgressMs + (pb.IsPlaying && _trackKey is not null ? (int)(DateTime.UtcNow - _snapAt).TotalMilliseconds : 0),
+                    ItemType = pb.ItemType, DeviceName = pb.DeviceName,
+                };
+            _trackText = null; _trackKey = null; _curKey = null; _inSlogan = false; _sloganIdx = 0;
+            foreach (var o in _outputs) { o.LastKey = null; o.RetryAfter = DateTime.MinValue; }
+            if (!(resend ?? Running)) return true;
+            if (pb is { IsPlaying: true, HasMetadata: true }) await HandleLockedAsync(pb, ct);
+            else if (_s.OnPause == PauseBehavior.SendFallbackText && !string.IsNullOrWhiteSpace(_s.FallbackText))
             {
-                case PauseBehavior.SendClearCommand:
-                    await DispatchAllAsync("CLEAR", true, "", "", "", 0, ct, "(gewist, encoder valt terug op vaste RT)");
-                    break;
-                case PauseBehavior.SendFallbackText when !string.IsNullOrWhiteSpace(_s.FallbackText):
-                    var fb = RtComposer.FormatFixed(_s, _s.FallbackText);
-                    await DispatchAllAsync("FALLBACK|" + fb, false, fb, fb, "", 0, ct);
-                    break;
+                var fb = RtComposer.FormatFixed(_s, _s.FallbackText);
+                await DispatchAllAsync("FALLBACK|" + fb, false, fb, fb, "", 0, ct);
             }
+            return true;
         }
         finally { _eval.Release(); }
+    }
+
+    async Task HandleLockedAsync(PlaybackInfo? pb, CancellationToken ct)
+    {
+        Current = pb;
+        PlaybackChanged?.Invoke(pb);
+
+        if (pb is { IsPlaying: true, HasMetadata: true })
+        {
+            SourceStatus?.Invoke("Speelt af");
+            if (pb.TrackId != _lastTrackId)
+            {
+                _lastTrackId = pb.TrackId;
+                Logger.Write("TRACK", $"Trackwissel: {pb.Artist} - {pb.Title}" + (pb.DurationMs > 0 ? $" ({pb.DurationMs / 1000}s)" : ""));
+            }
+            bool trunc;
+            var text = _s.TwoLineMode ? RtComposer.ComposeTwoLines(_s, pb.Artist, pb.Title, out trunc) : RtComposer.Compose(_s, pb.Artist, pb.Title, out trunc);
+            if (text != LastComposed && trunc) Logger.Write("WARN", $"RT langer dan {_s.MaxRtLength} tekens; ingekort: \"{text}\"");
+            LastComposed = text; PreviewChanged?.Invoke(text);
+            if (_s.TwoLineMode && RtComposer.Line1(_s, pb.Artist, pb.Title).Length > RtComposer.LineWidth && $"T|{pb.TrackId}|{text}" != _trackKey)
+                Logger.Write("WARN", "Regel 1 (artiest - titel) is langer dan 32 tekens: loopt over beide regels, slogan niet zichtbaar bij dit nummer.");
+
+            var key = $"T|{pb.TrackId}|{text}";
+            _snapAt = DateTime.UtcNow; _progMs = pb.ProgressMs; _durMs = pb.DurationMs;
+            if (key != _trackKey)
+            {
+                _trackKey = key; _trackText = text;
+                _artist = RtComposer.Sanitize(pb.Artist, _s.AsciiFold);
+                _title = RtComposer.Sanitize(pb.Title, _s.AsciiFold);
+                _durS = pb.DurationMs / 1000;
+                _inSlogan = false; _phaseStart = DateTime.UtcNow;
+                foreach (var o in _outputs) o.RetryAfter = DateTime.MinValue;    // nieuwe track: meteen tonen
+            }
+            _wasPlaying = true;
+            await EvaluateLockedAsync(ct);
+            return;
+        }
+
+        // pauze / niets actief / advertentie / geen metadata
+        SourceStatus?.Invoke(pb is null ? "Geen actieve playback / leeg" : pb.ItemType == "ad" ? "Advertentie" : pb.IsPlaying ? "Geen metadata" : "Gepauzeerd");
+        PreviewChanged?.Invoke("(geen RT: niet aan het afspelen)");
+        _trackText = null; _trackKey = null; _inSlogan = false; _curKey = null;
+        if (!_wasPlaying) return;
+        _wasPlaying = false;
+        Logger.Write("TRACK", "Playback gestopt/gepauzeerd/leeg.");
+        switch (_s.OnPause)
+        {
+            case PauseBehavior.SendClearCommand:
+                await DispatchAllAsync("CLEAR", true, "", "", "", 0, ct, "(gewist, encoder valt terug op vaste RT)");
+                break;
+            case PauseBehavior.SendFallbackText when !string.IsNullOrWhiteSpace(_s.FallbackText):
+                var fb = RtComposer.FormatFixed(_s, _s.FallbackText);
+                await DispatchAllAsync("FALLBACK|" + fb, false, fb, fb, "", 0, ct);
+                break;
+        }
     }
 
     // ================= rotatie / einde / verzendbeslissing =================

@@ -106,6 +106,10 @@ public sealed class AppSettings
     public bool AutoStart { get; set; } = false;
     public bool CloseToTray { get; set; } = true;
 
+    // --- Stationsprofielen ---
+    public List<StationProfile> Stations { get; set; } = new();
+    public int ActiveStation { get; set; }
+
     // --- Uitgangen ---
     public List<OutputProfile> Outputs { get; set; } = new();
 
@@ -172,6 +176,14 @@ public sealed class AppSettings
             if (ClearCommand is not null) o.ClearCommand = ClearCommand;
             Outputs.Add(o);
         }
+        if (Stations.Count == 0)
+        {
+            var st = new StationProfile { Name = string.IsNullOrWhiteSpace(EndText) ? "Station 1" : EndText.Trim() };
+            st.CaptureFrom(this);
+            Stations.Add(st);
+        }
+        ActiveStation = Math.Clamp(ActiveStation, 0, Stations.Count - 1);
+        Stations[ActiveStation].CaptureFrom(this);
         EncoderIp = null; PortAs = null; AckTimeoutMs = null; CommandTemplate = null; Terminator = null; ProtocolVerified = null; ClearCommand = null;
     }
 

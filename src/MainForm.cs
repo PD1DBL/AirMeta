@@ -32,6 +32,12 @@ public sealed class MainForm : Form
     readonly CheckBox _chkRotate = new(), _chkTwoLine = new();
     readonly TextBox _txtLine1 = new(), _txtLine2 = new();
     readonly ComboBox _cmbPause = new();
+    // stationsprofielen
+    readonly ComboBox _cmbStation = new();
+    readonly TextBox _txtStName = new();
+    readonly NumericUpDown _numStDataset = new();
+    readonly Button _btnStAdd = Btn("Nieuw (kopie)"), _btnStDel = Btn("Verwijderen");
+    bool _switching;
     // TMC
     readonly TextBox _txtTmcHost = new(), _txtTmcGroups = new(), _txtTmcOda = new(), _txtTmcFile = new();
     readonly NumericUpDown _numTmcPort = new(), _numTmcSite = new(), _numTmcEnc = new(), _numTmcRepeats = new();
@@ -131,7 +137,91 @@ public sealed class MainForm : Form
         if (!_s.AutoStart) return;
         ApplyFromUi();
         if (_s.Source == SourceKind.File && string.IsNullOrWhiteSpace(_s.FilePath)) { Logger.Write("ERR", "Automatisch starten: geen bronbestand ingesteld."); return; }
-        _rtp.Start(); _engine.Start(); _tmc.Start(); _ta.Start(); RefreshState();
+        _ = StartBridgeAsync();
+    }
+
+    // ================= start/stop en stationswissel =================
+    void StartServices() { _rtp.Start(); _tmc.Start(); _ta.Start(); }
+    void StopServices() { _rtp.Stop(); _ta.Stop(); _tmc.Stop(); }
+
+    StationProfile Station => _s.Stations[_s.ActiveStation];
+
+    /// <summary>Dataset van het station kiezen en de encoder even de tijd geven, zodat de RT daarna in de juiste dataset komt.</summary>
+    async Task<bool> SelectDataSetAsync(StationProfile st)
+    {
+        if (st.Dataset == 0) return true;
+        if (!await _tmc.SelectDataSetAsync(st.Dataset, CancellationToken.None)) return false;
+        await Task.Delay(500);
+        return true;
+    }
+
+    async Task StartBridgeAsync()
+    {
+        if (_engine.Running || _switching) return;
+        _switching = true; _btnStart.Enabled = false;
+        try
+        {
+            if (!await SelectDataSetAsync(Station))
+                Logger.Write("ERR", $"[Station] dataset {Station.Dataset} kiezen is mislukt: de encoder zendt mogelijk een andere dataset uit.");
+            _rtp.Start(); _engine.Start(); _tmc.Start(); _ta.Start();
+        }
+        catch (Exception ex) { Logger.Write("ERR", $"Starten mislukt: {ex.Message}"); }
+        finally { _switching = false; _btnStart.Enabled = true; RefreshState(); }
+    }
+
+    void StopBridge() { if (_switching) return; _engine.Stop(); StopServices(); RefreshState(); }
+
+    /// <summary>Actief station wisselen. Staat de bridge gestopt, dan verandert er alleen iets in AirMeta (bewerken); er gaat niets de ether in.</summary>
+    async Task SwitchStationAsync(int index)
+    {
+        if (_loading || _switching || index < 0 || index >= _s.Stations.Count || index == _s.ActiveStation) return;
+        ApplyFromUi();
+        var target = _s.Stations[index];
+        _switching = true; _cmbStation.Enabled = false; _btnStart.Enabled = false;
+        try
+        {
+            void Apply()
+            {
+                _s.ActiveStation = index; target.ApplyTo(_s);
+                LoadStationToUi(); UpdatePreview();
+                _saveTimer?.Stop(); _saveTimer?.Start();
+            }
+            if (!_engine.Running) Apply();
+            else
+            {
+                StopServices();                                   // TA uit en RT+ weg uit de oude dataset
+                bool ok = false;
+                await _engine.SwitchAsync(async () => ok = await SelectDataSetAsync(target), () => { Apply(); StartServices(); }, CancellationToken.None);
+                if (!ok)
+                {
+                    Logger.Write("ERR", $"[Station] wisselen naar '{target.Name}' mislukt; '{Station.Name}' blijft actief.");
+                    StartServices();
+                    await _engine.SwitchAsync(() => Task.FromResult(true), () => { }, CancellationToken.None);
+                }
+                else Logger.Write("INFO", $"Station: {target}");
+            }
+        }
+        catch (Exception ex) { Logger.Write("ERR", $"[Station] wisselen mislukt: {ex.Message}"); }
+        finally { _switching = false; _cmbStation.Enabled = true; _btnStart.Enabled = true; FillStations(); RefreshState(); }
+    }
+
+    void FillStations()
+    {
+        var was = _loading; _loading = true;
+        _cmbStation.BeginUpdate(); _cmbStation.Items.Clear();
+        foreach (var st in _s.Stations) _cmbStation.Items.Add(st.ToString());
+        _cmbStation.SelectedIndex = _s.ActiveStation; _cmbStation.EndUpdate();
+        _btnStDel.Enabled = _s.Stations.Count > 1;
+        _loading = was;
+    }
+
+    void LoadStationToUi()
+    {
+        var was = _loading; _loading = true;
+        _txtStName.Text = Station.Name; _numStDataset.Value = Math.Clamp(Station.Dataset, 0, 253);
+        _txtPrefix.Text = _s.Prefix; _txtLine1.Text = _s.Line1; _txtLine2.Text = _s.Line2;
+        _txtSlogans.Text = _s.Slogans.Replace("\n", "\r\n"); _txtEndText.Text = _s.EndText; _txtFallback.Text = _s.FallbackText;
+        _loading = was;
     }
 
     static string ExePath => Environment.ProcessPath ?? "";
@@ -166,7 +256,7 @@ public sealed class MainForm : Form
         Icon = _icoStopped;
         var menu = new ContextMenuStrip();
         menu.Items.Add("Openen", null, (_, _) => ShowFromTray());
-        _miStartStop = new ToolStripMenuItem("Start", null, (_, _) => { if (_engine.Running) { _engine.Stop(); _rtp.Stop(); _ta.Stop(); _tmc.Stop(); } else { ApplyFromUi(); _rtp.Start(); _engine.Start(); _tmc.Start(); _ta.Start(); } RefreshState(); });
+        _miStartStop = new ToolStripMenuItem("Start", null, (_, _) => { if (_engine.Running) StopBridge(); else { ApplyFromUi(); _ = StartBridgeAsync(); } });
         menu.Items.Add(_miStartStop);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Afsluiten", null, (_, _) => { _exiting = true; Close(); });
@@ -232,6 +322,9 @@ public sealed class MainForm : Form
         _cmbGenGap.Items.AddRange(new object[] { "3 groepen", "5 groepen", "8 groepen", "11 groepen" }); _cmbGenGap.SelectedIndex = 0;
         _chkGenDiv.Text = "Omleiding geadviseerd"; _chkGenInt.Text = "Internationaal"; _chkGenNat.Text = "Nationaal"; _chkGenReg.Text = "Regionaal"; _chkGenUrb.Text = "Stedelijk"; _chkGenNat.Checked = true; _chkGenReg.Checked = true;
         foreach (var c in new[] { _chkGenDiv, _chkGenInt, _chkGenNat, _chkGenReg, _chkGenUrb }) { c.AutoSize = true; c.ForeColor = Fg; c.Margin = new Padding(0, 4, 12, 4); }
+        _cmbStation.DropDownStyle = ComboBoxStyle.DropDownList; _cmbStation.FlatStyle = FlatStyle.Flat; _cmbStation.BackColor = Field; _cmbStation.ForeColor = Fg;
+        _txtStName.BackColor = Field; _txtStName.ForeColor = Fg; _txtStName.BorderStyle = BorderStyle.FixedSingle;
+        _numStDataset.BackColor = Field; _numStDataset.ForeColor = Fg; _numStDataset.BorderStyle = BorderStyle.FixedSingle; _numStDataset.Maximum = 253;
         _txtNdwRoads.BackColor = Field; _txtNdwRoads.ForeColor = Fg; _txtNdwRoads.BorderStyle = BorderStyle.FixedSingle;
         _numNdwMax.BackColor = Field; _numNdwMax.ForeColor = Fg; _numNdwMax.BorderStyle = BorderStyle.FixedSingle; _numNdwMax.Minimum = 1; _numNdwMax.Maximum = 200;
         _chkNdw.Text = "Bij Start: actuele NDW-meldingen elke minuut versturen (vervangt de lijst en het bronbestand)"; _chkNdw.AutoSize = true; _chkNdw.ForeColor = Fg;
@@ -392,7 +485,10 @@ public sealed class MainForm : Form
         logCard.RowStyles.Add(new RowStyle(SizeType.AutoSize)); logCard.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         logCard.Controls.Add(new Label { Text = "LOGBOEK", ForeColor = Dim, Font = new Font("Segoe UI Semibold", 8.5f), AutoSize = true, Margin = new Padding(0, 0, 0, 6) });
         logCard.Controls.Add(_log);
-        p.Controls.Add(logCard); p.Controls.Add(row);        // rij (Top) eerst verwerkt, log vult de rest
+        var pick = Rows();
+        Row(pick, "Station", _cmbStation, 360);
+        var c0 = Card("Station", pick); c0.Dock = DockStyle.Top;
+        p.Controls.Add(logCard); p.Controls.Add(row); p.Controls.Add(c0);        // van boven: station, rij; log vult de rest
         return p;
     }
 
@@ -465,7 +561,15 @@ public sealed class MainForm : Form
         var pause = Rows();
         Row(pause, "Bij pauze of leeg", _cmbPause, 360); Row(pause, "Fallbacktekst", _txtFallback, 360);
 
-        return ScrollPage(Card("Opbouw", build), Card("Einde van de plaat", end), Card("Rotatie", rot), Card("Pauze", pause));
+        var st = Rows();
+        Row(st, "Naam", _txtStName, 260); Row(st, "Dataset encoder (0 = niet)", _numStDataset, 90);
+        var sb = new FlowLayoutPanel { AutoSize = true, WrapContents = false };
+        sb.Controls.AddRange(new Control[] { _btnStAdd, _btnStDel });
+        Wide(st, sb);
+        st.Controls.Add(Hint("Een station bewaart de dataset, prefix, regel 1 en 2, slogans, eigen tekst en fallback. Kies het station op Overzicht. Loopt de bridge, dan schakelt de encoder direct mee (via de UECP-poort op de pagina TMC); staat hij gestopt, dan bewerk je alleen. PI, PS, PTY, AF en de groepsvolgorde horen bij de dataset in de encoder zelf (ARCOS Config)."), 0, st.RowCount++);
+        st.SetColumnSpan(st.GetControlFromPosition(0, st.RowCount - 1)!, 2);
+
+        return ScrollPage(Card("Station (teksten op deze pagina horen hierbij)", st), Card("Opbouw", build), Card("Einde van de plaat", end), Card("Rotatie", rot), Card("Pauze", pause));
     }
 
     Panel TmcPage()
@@ -686,6 +790,7 @@ public sealed class MainForm : Form
         _txtTmcGroups.Text = _s.TmcGroups.Replace("\n", "\r\n"); _txtTmcOda.Text = _s.TmcOdaGroups.Replace("\n", "\r\n"); _txtTmcFile.Text = _s.TmcFilePath; _chkTmcAuto.Checked = _s.TmcAutoOnStart;
         _chkRtPlus.Checked = _s.RtPlusEnabled;
         _chkTa.Checked = _s.TaEnabled; _txtTaWords.Text = _s.TaKeywords; _numTaMax.Value = Math.Clamp(_s.TaMaxSeconds, 10, 900); _chkTaTp.Checked = _s.TaTp;
+        _txtStName.Text = Station.Name; _numStDataset.Value = Math.Clamp(Station.Dataset, 0, 253); FillStations();
         _chkNdw.Checked = _s.TmcNdw; _numNdwMax.Value = Math.Clamp(_s.TmcNdwMax, 1, 200); _txtNdwRoads.Text = _s.TmcNdwRoads;
         UpdateTmcInfo();
     }
@@ -728,6 +833,8 @@ public sealed class MainForm : Form
         _s.RtPlusEnabled = _chkRtPlus.Checked;
         _s.TaEnabled = _chkTa.Checked; _s.TaKeywords = _txtTaWords.Text.Trim(); _s.TaMaxSeconds = (int)_numTaMax.Value; _s.TaTp = _chkTaTp.Checked;
         _s.TmcNdw = _chkNdw.Checked; _s.TmcNdwMax = (int)_numNdwMax.Value; _s.TmcNdwRoads = _txtNdwRoads.Text.Trim();
+        Station.Name = _txtStName.Text.Trim().Length > 0 ? _txtStName.Text.Trim() : "Station"; Station.Dataset = (int)_numStDataset.Value;
+        Station.CaptureFrom(_s);
     }
 
     // ================= uitgangen =================
@@ -813,6 +920,28 @@ public sealed class MainForm : Form
             }
         }
         _cmbSource.SelectedIndexChanged += (_, _) => { Changed(); ShowSourceRows(); };
+        _cmbStation.SelectedIndexChanged += async (_, _) => await SwitchStationAsync(_cmbStation.SelectedIndex);
+        _txtStName.TextChanged += (_, _) => { if (!_loading) { Changed(); FillStations(); } };
+        _numStDataset.ValueChanged += (_, _) => { if (!_loading) { Changed(); FillStations(); } };
+        _btnStAdd.Click += async (_, _) =>
+        {
+            ApplyFromUi();
+            var copy = new StationProfile { Name = $"Station {_s.Stations.Count + 1}" };
+            copy.CaptureFrom(_s);
+            _s.Stations.Add(copy); FillStations(); Changed();
+            await SwitchStationAsync(_s.Stations.Count - 1);      // dataset 0: er wordt niet geschakeld
+        };
+        _btnStDel.Click += async (_, _) =>
+        {
+            if (_s.Stations.Count < 2) return;
+            var victim = Station;
+            if (MessageBox.Show(this, $"Station '{victim.Name}' verwijderen?", "Station", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+            await SwitchStationAsync(_s.ActiveStation == 0 ? 1 : 0);
+            if (ReferenceEquals(Station, victim)) return;         // wisselen mislukt: niets verwijderen
+            var keep = Station;
+            _s.Stations.Remove(victim); _s.ActiveStation = _s.Stations.IndexOf(keep);
+            FillStations(); Changed();
+        };
         _txtTmcGroups.TextChanged += (_, _) => UpdateTmcInfo(); _txtTmcOda.TextChanged += (_, _) => UpdateTmcInfo();
         _btnTmcBrowse.Click += (_, _) =>
         {
@@ -852,10 +981,10 @@ public sealed class MainForm : Form
         _btnSpotify.Click += async (_, _) => await SpotifyClickAsync();
         _btnStart.Click += (_, _) =>
         {
-            if (_engine.Running) { _engine.Stop(); _rtp.Stop(); _ta.Stop(); _tmc.Stop(); RefreshState(); return; }
+            if (_engine.Running) { StopBridge(); return; }
             ApplyFromUi();
             if (_s.Source == SourceKind.File && string.IsNullOrWhiteSpace(_s.FilePath)) { Logger.Write("ERR", "Kies eerst een bronbestand."); ShowPage(1); return; }
-            _rtp.Start(); _engine.Start(); _tmc.Start(); _ta.Start(); RefreshState();
+            _ = StartBridgeAsync();
         };
 
         _btnCredits.Click += (_, _) => { using var d = new CreditsDialog(); d.ShowDialog(this); };
